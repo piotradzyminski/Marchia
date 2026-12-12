@@ -1,0 +1,14 @@
+[gd_scene format=3]
+
+[ext_resource type="PackedScene" path="res://scenes/main/main.tscn" id="1"]
+[ext_resource type="Script" path="res://scenes/debug/art_reference.gd" id="2"]
+
+[node name="ArtReference" instance=ExtResource("1")]
+script = ExtResource("2")
+
+[node name="GameSession" parent="." index="2"]
+initial_positions = PackedVector2Array()
+obstacles = []
+
+[node name="Selection" parent="HUD" index="1"]
+process_mode = 4

@@ -1,0 +1,169 @@
+extends Node2D
+
+const Session := preload("res://scripts/core/game_session.gd")
+const Rig := preload("res://scripts/presentation/camera_rig.gd")
+const DRAG_THRESHOLD := 5.0
+const DOUBLE_PRESS_MS := 400
+const GOLD := Color("ffeb83")
+
+@export var session: Session
+@export var rig: Rig
+
+var _selected: Array[int] = []
+var _groups: Dictionary[int, Array] = {}
+var _dragging := false
+var _start: Vector2
+var _end: Vector2
+var _last_group := 0
+var _last_time := 0
+
+
+func _ready() -> void:
+	session.world_reset.connect(_reset)
+	get_window().focus_exited.connect(_cancel_drag)
+
+
+func _reset() -> void:
+	_selected.clear()
+	_groups.clear()
+	_last_group = 0
+	_cancel_drag()
+
+
+func _cancel_drag() -> void:
+	_dragging = false
+	queue_redraw()
+
+
+func on_panel_input(event: InputEvent) -> void:
+	if event is InputEventMouseButton and event.button_index == MOUSE_BUTTON_LEFT:
+		_cancel_drag()
+
+
+func _eligible(id: int) -> bool:
+	var unit := session.world.character(id)
+	if unit == null or not unit.alive or unit.owner_id != Session.State.PLAYER_ID:
+		return false
+	var view := session.world_view.unit_view(id)
+	return is_instance_valid(view) and view.is_visible_in_tree()
+
+
+func selected_ids() -> Array[int]:
+	return _selected.filter(_eligible)
+
+
+func _process(_delta: float) -> void:
+	if not _selected.is_empty():
+		for i in range(_selected.size() - 1, -1, -1):
+			if not _eligible(_selected[i]):
+				_selected.remove_at(i)
+		queue_redraw()
+
+
+func _unhandled_input(event: InputEvent) -> void:
+	if event is InputEventKey and event.pressed and not event.echo:
+		if event.keycode == KEY_ESCAPE:
+			_cancel_drag()
+		else:
+			for number in range(1, 10):
+				if event.is_action_pressed("control_group_%d" % number):
+					_group(number, event.ctrl_pressed)
+					get_viewport().set_input_as_handled()
+					return
+			return
+	elif event is InputEventMouseMotion and _dragging:
+		_end = event.position
+		queue_redraw()
+	elif event is InputEventMouseButton and event.button_index == MOUSE_BUTTON_LEFT:
+		if event.pressed:
+			_dragging = true
+			_start = event.position
+			_end = _start
+			_last_group = 0
+		elif _dragging:
+			_end = event.position
+			_select(event.shift_pressed)
+			_cancel_drag()
+	else:
+		return
+	get_viewport().set_input_as_handled()
+
+
+func _select(toggle: bool) -> void:
+	var click := _start.distance_to(_end) < DRAG_THRESHOLD
+	var box := Rect2(_start, _end - _start).abs()
+	var hits: Array[int] = []
+	var nearest := INF
+	var camera := rig.camera
+	for id in session.world.character_ids():
+		if not _eligible(id):
+			continue
+		var feet := session.world_view.unit_view(id).global_position
+		if not camera.is_position_in_frustum(feet):
+			continue
+		var point := camera.unproject_position(feet)
+		if not click:
+			if box.has_point(point):
+				hits.append(id)
+			continue
+		# Current upright placeholder spans 1.8 m from the foot pivot.
+		var top := camera.unproject_position(feet + Vector3.UP * 1.8)
+		var center := (point + top) * 0.5
+		var half := Vector2(maxf(6, point.distance_to(top) * 0.34), (point.y - top.y) * 0.5 + 2)
+		var distance := center.distance_squared_to(_start)
+		if Rect2(center - half, 2 * half).has_point(_start) and distance < nearest:
+			nearest = distance
+			hits.assign([id])
+	if click and hits.is_empty():
+		rig.pick_ground(_start)
+	if not toggle:
+		_selected = hits
+	else:
+		for id in hits:
+			if _selected.has(id):
+				_selected.erase(id)
+			else:
+				_selected.append(id)
+
+
+func _group(number: int, save: bool) -> void:
+	if save:
+		_groups[number] = selected_ids()
+		_last_group = 0
+		return
+	if not _groups.has(number):
+		_last_group = 0
+		return
+	_selected.assign(_groups[number].filter(_eligible))
+	_groups[number] = _selected.duplicate()
+	# UI gesture timing is independent of the simulation clock.
+	var now := Time.get_ticks_msec()
+	if number == _last_group and now - _last_time <= DOUBLE_PRESS_MS and not _selected.is_empty():
+		var center := Vector3.ZERO
+		for id in _selected:
+			center += session.world_view.unit_view(id).global_position
+		rig.center_on(center / _selected.size())
+		_last_group = 0
+	else:
+		_last_group = number
+	_last_time = now
+	queue_redraw()
+
+
+func _draw() -> void:
+	var camera := rig.camera
+	for id in selected_ids():
+		var feet := session.world_view.unit_view(id).global_position
+		if not camera.is_position_in_frustum(feet):
+			continue
+		var point := camera.unproject_position(feet)
+		var radius := maxf(8, point.distance_to(camera.unproject_position(feet + camera.global_basis.x * 0.77)))
+		draw_set_transform(point, 0, Vector2(1, 0.7))
+		# Leave the rear arc open where it would cover the sprite.
+		draw_arc(Vector2.ZERO, radius, -0.75, PI + 0.75, 40, Color("60451c"), 4, true)
+		draw_arc(Vector2.ZERO, radius, -0.75, PI + 0.75, 40, GOLD, 2, true)
+	draw_set_transform(Vector2.ZERO)
+	if _dragging and _start.distance_to(_end) >= DRAG_THRESHOLD:
+		var box := Rect2(_start, _end - _start).abs()
+		draw_rect(box, Color(GOLD, 0.13))
+		draw_rect(box, GOLD, false, 1.5)

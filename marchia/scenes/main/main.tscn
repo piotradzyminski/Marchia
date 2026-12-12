@@ -1,0 +1,132 @@
+[gd_scene format=3]
+
+[ext_resource type="Script" path="res://scripts/presentation/camera_rig.gd" id="1_camera"]
+[ext_resource type="Script" path="res://scripts/core/game_session.gd" id="2_session"]
+[ext_resource type="Script" path="res://scripts/presentation/world_view.gd" id="3_view"]
+[ext_resource type="Script" path="res://scripts/presentation/selection.gd" id="4_selection"]
+[ext_resource type="Script" path="res://scripts/presentation/order_input.gd" id="5_orders"]
+
+[sub_resource type="BoxShape3D" id="Shape_ground"]
+size = Vector3(24, 0.4, 24)
+
+[sub_resource type="Environment" id="Environment_day"]
+background_mode = 1
+background_color = Color(0.15, 0.2, 0.23, 1)
+ambient_light_source = 2
+ambient_light_color = Color(0.78, 0.86, 1, 1)
+ambient_light_energy = 0.45
+
+[sub_resource type="StandardMaterial3D" id="Material_soil"]
+albedo_color = Color(0.5, 0.4, 0.29, 1)
+
+[sub_resource type="BoxMesh" id="BoxMesh_soil"]
+material = SubResource("Material_soil")
+size = Vector3(24, 1.2, 24)
+
+[sub_resource type="StandardMaterial3D" id="Material_grass"]
+albedo_color = Color(0.39, 0.51, 0.29, 1)
+
+[sub_resource type="BoxMesh" id="BoxMesh_grass"]
+material = SubResource("Material_grass")
+size = Vector3(24, 0.4, 24)
+
+[sub_resource type="StandardMaterial3D" id="Material_stone"]
+albedo_color = Color(0.47, 0.49, 0.47, 1)
+
+[sub_resource type="BoxMesh" id="BoxMesh_stone"]
+material = SubResource("Material_stone")
+
+[node name="Main" type="Node"]
+
+[node name="WorldView" type="Node3D" parent="."]
+script = ExtResource("3_view")
+
+[node name="Units" type="Node3D" parent="WorldView"]
+
+[node name="Terrain" type="Node3D" parent="WorldView"]
+
+[node name="Soil" type="MeshInstance3D" parent="WorldView/Terrain"]
+position = Vector3(0, -1, 0)
+mesh = SubResource("BoxMesh_soil")
+
+[node name="Ground" type="MeshInstance3D" parent="WorldView/Terrain"]
+position = Vector3(0, -0.2, 0)
+mesh = SubResource("BoxMesh_grass")
+
+[node name="Surface" type="StaticBody3D" parent="WorldView/Terrain/Ground"]
+collision_mask = 0
+
+[node name="CollisionShape3D" type="CollisionShape3D" parent="WorldView/Terrain/Ground/Surface"]
+shape = SubResource("Shape_ground")
+
+[node name="TallRock" type="MeshInstance3D" parent="WorldView/Terrain"]
+position = Vector3(-3, 1.5, -1)
+rotation_degrees = Vector3(0, 12, 0)
+scale = Vector3(2, 3, 2)
+mesh = SubResource("BoxMesh_stone")
+
+[node name="LowRock" type="MeshInstance3D" parent="WorldView/Terrain"]
+position = Vector3(-2, 0.65, 0.8)
+rotation_degrees = Vector3(0, -10, 0)
+scale = Vector3(2.4, 1.3, 1.5)
+mesh = SubResource("BoxMesh_stone")
+
+[node name="SmallRock" type="MeshInstance3D" parent="WorldView/Terrain"]
+position = Vector3(3, 0.4, -2)
+scale = Vector3(1.4, 0.8, 1.2)
+mesh = SubResource("BoxMesh_stone")
+
+[node name="DirectionalLight3D" type="DirectionalLight3D" parent="WorldView"]
+rotation_degrees = Vector3(-40, -30, 0)
+light_color = Color(1, 0.92, 0.79, 1)
+light_energy = 1.4
+shadow_enabled = true
+
+[node name="WorldEnvironment" type="WorldEnvironment" parent="WorldView"]
+environment = SubResource("Environment_day")
+
+[node name="CameraRig" type="Node3D" parent="." node_paths=PackedStringArray("ground", "coordinates")]
+rotation_degrees = Vector3(-45, 45, 0)
+script = ExtResource("1_camera")
+ground = NodePath("../WorldView/Terrain/Ground")
+coordinates = NodePath("../HUD/Panel/Coordinates")
+
+[node name="Camera3D" type="Camera3D" parent="CameraRig"]
+position = Vector3(0, 0, 40)
+projection = 1
+current = true
+size = 30.0
+
+[node name="GameSession" type="Node" parent="." node_paths=PackedStringArray("world_view", "obstacles")]
+script = ExtResource("2_session")
+world_view = NodePath("../WorldView")
+initial_positions = PackedVector2Array(0, 3, 2, 2, 4, 1)
+obstacles = [NodePath("../WorldView/Terrain/TallRock"), NodePath("../WorldView/Terrain/LowRock"), NodePath("../WorldView/Terrain/SmallRock")]
+
+[node name="HUD" type="CanvasLayer" parent="."]
+
+[node name="Panel" type="PanelContainer" parent="HUD"]
+anchor_left = 0.5
+anchor_right = 0.5
+anchor_top = 1.0
+anchor_bottom = 1.0
+offset_left = -110.0
+offset_right = 110.0
+offset_top = -76.0
+offset_bottom = -28.0
+mouse_force_pass_scroll_events = false
+
+[node name="Coordinates" type="Label" parent="HUD/Panel"]
+horizontal_alignment = 1
+
+[node name="Selection" type="Node2D" parent="HUD" node_paths=PackedStringArray("session", "rig")]
+script = ExtResource("4_selection")
+session = NodePath("../../GameSession")
+rig = NodePath("../../CameraRig")
+
+[node name="Orders" type="Node2D" parent="HUD/Selection"]
+show_behind_parent = true
+process_physics_priority = -1
+script = ExtResource("5_orders")
+
+[connection signal="gui_input" from="HUD/Panel" to="HUD/Selection" method="on_panel_input"]

@@ -1,0 +1,16 @@
+# Godot 4+ specific ignores
+.godot/
+/android/
+/build/
+/builds/
+/exports/
+/saves/
+
+# Local credentials and signing keys
+.env
+.env.*
+!.env.example
+*.key
+*.pem
+*.keystore
+*.p12

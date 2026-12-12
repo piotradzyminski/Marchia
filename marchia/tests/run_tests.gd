@@ -1,0 +1,61 @@
+extends SceneTree
+
+const MainTests = preload("res://tests/main_tests.gd")
+const CameraTests = preload("res://tests/camera_tests.gd")
+const SessionTests = preload("res://tests/session_tests.gd")
+const SimTests = preload("res://tests/simulation_tests.gd")
+const SelectionTests = preload("res://tests/selection_tests.gd")
+const NavTests = preload("res://tests/navigation_tests.gd")
+const MovementTests = preload("res://tests/movement_tests.gd")
+const OrderTests = preload("res://tests/order_tests.gd")
+const ScenarioTests = preload("res://tests/rts_twenty_tests.gd")
+const TEST_SEED := 42
+
+
+func _initialize() -> void:
+	_run.call_deferred()
+
+
+func _main_tests() -> Array[Callable]:
+	return [MainTests.camera, MainTests.ground, MainTests.sun]
+
+
+func _tests() -> Array[Callable]:
+	var tests := _main_tests()
+	tests.append_array([CameraTests.movement, CameraTests.zoom, CameraTests.picking])
+	tests.append_array([SessionTests.registry, SessionTests.invalid_data,
+		SessionTests.reconstruction, SessionTests.reset_session])
+	tests.append_array([SimTests.clock_rates, SimTests.overload, SimTests.paused_fifo,
+		SimTests.rejections, SimTests.revalidation, SimTests.session_reset])
+	tests.append_array([SelectionTests.gestures, SelectionTests.groups,
+		SelectionTests.restrictions, SelectionTests.panel])
+	tests.append_array([NavTests.coordinates, NavTests.detour, NavTests.corners,
+		NavTests.footprints, NavTests.scheduler, NavTests.integration])
+	tests.append_array([MovementTests.passage, MovementTests.avoidance, MovementTests.opposing,
+		MovementTests.failures, MovementTests.replanning, MovementTests.group])
+	tests.append_array([OrderTests.march, OrderTests.controls, OrderTests.input_guards])
+	tests.append_array([ScenarioTests.building, ScenarioTests.twenty])
+	return tests
+
+
+func _run() -> void:
+	var tests := _tests()
+	var failed := 0
+	for test in tests:
+		seed(TEST_SEED)
+		var main_path: String = ProjectSettings.get_setting("application/run/main_scene", "")
+		if main_path.is_empty() or change_scene_to_file(main_path) != OK:
+			push_error("Cannot load the configured main scene.")
+			quit(1)
+			return
+		await scene_changed
+		var result: Variant = await test.call(current_scene)
+		unload_current_scene()
+		if result is String and result.is_empty():
+			print("PASS: ", test.get_method())
+		else:
+			push_error("FAIL: %s — %s" % [test.get_method(), result])
+			failed += 1
+
+	print("Tests: %d, failed: %d" % [tests.size(), failed])
+	quit(1 if failed > 0 or tests.is_empty() else 0)
