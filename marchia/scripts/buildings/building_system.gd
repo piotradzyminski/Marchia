@@ -1,6 +1,8 @@
 class_name BuildingSystem
 extends RefCounted
 
+signal completed(site_id: int)
+
 const State := preload("res://scripts/core/world_state.gd")
 const Inventory := preload("res://scripts/inventory/inventory_system.gd")
 const Navigation := preload("res://scripts/navigation/navigation_service.gd")
@@ -79,6 +81,10 @@ func _validate(plan: Preview) -> StringName:
 	for door in plan.entrances:
 		if not _nav.contains_cell(door) or not _nav.is_walkable(_nav.cell_to_world(door)):
 			return &"invalid_entrance"
+	for salvage in _world.salvage_sites.values():
+		if plan.cells.has(salvage.entrances[0]):
+			return &"invalid_entrance"
+		goals.append(salvage.entrances[0])
 	for building in _world.buildings.values():
 		for door in building.entrances:
 			if plan.cells.has(door):
@@ -87,6 +93,62 @@ func _validate(plan: Preview) -> StringName:
 	if not _nav.connected_after_block(_world.warehouse_access, goals, plan.cells):
 		return &"disconnected"
 	return &"accepted"
+
+
+func begin_work(site: State.BuildingState) -> bool:
+	if site.stage == &"constructing":
+		return _world.reservations.has(site.id)
+	if site.stage != &"waiting_materials":
+		return false
+	var definition: Definition = DEFINITIONS[site.def_id]
+	var lines: Array[Inventory.Entry] = []
+	for item in definition.construction_cost:
+		var amount := definition.construction_cost[item]
+		if _inventory.get_available(site.input_inventory_id, item) < amount:
+			return false
+		lines.append(Inventory.Entry.new(site.input_inventory_id, item, amount))
+	if _inventory.reserve_bundle(site.id, lines, []) != &"accepted":
+		return false
+	site.stage = &"constructing"
+	return true
+
+
+func advance_work(id: int, ticks: int) -> bool:
+	var site: State.BuildingState = _world.buildings.get(id)
+	if site == null or site.stage != &"constructing" or ticks <= 0:
+		return false
+	var definition: Definition = DEFINITIONS[site.def_id]
+	if site.work_done + ticks < definition.work_ticks:
+		site.work_done += ticks
+		return true
+	if not _inventory.finish_construction(id, site.input_inventory_id, definition.construction_cost):
+		return false
+	site.work_done = definition.work_ticks
+	site.stage = &"operational"
+	completed.emit(id)
+	return true
+
+
+func can_cancel(id: int) -> bool:
+	var site: State.BuildingState = _world.buildings.get(id)
+	return site != null and site.owner_id == State.PLAYER_ID and site.stage in [&"waiting_materials", &"constructing"]
+
+
+func cancel_plan(id: int) -> void:
+	if not can_cancel(id):
+		return
+	var site := _world.buildings[id]
+	if _world.reservations.has(id):
+		_inventory.release_reservations(id)
+	_nav.set_footprint(id, site.cells, false)
+	site.stage = &"cancelled"
+	_world.buildings.erase(id)
+	# Keep the original inventory at the entrance. Collection still requires a physical trip.
+	if not _world.inventory(site.input_inventory_id).stacks.is_empty():
+		site.output_inventory_id = site.input_inventory_id
+		site.input_inventory_id = 0
+		_world.salvage_sites[id] = site
+		_world.recovery_points[site.output_inventory_id] = _nav.cell_to_world(site.entrances[0])
 
 
 func commit(kind: StringName, cell: Vector2i, turns: int) -> StringName:

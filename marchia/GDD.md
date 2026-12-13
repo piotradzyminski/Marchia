@@ -237,6 +237,8 @@ Produkcja działa na recepturach opisujących wejścia, wyjścia, czas pracy, st
 
 ### 8.3. Transport
 
+[Z] Kilku pracowników może równocześnie przenosić materiały na ten sam plac. Każdy rezerwuje własną partię. Suma dostarczonych i zarezerwowanych materiałów nie przekracza zapotrzebowania.
+
 Transport stanowi osobny rodzaj pracy. Tragarz pobiera zarezerwowany towar z dostępnego źródła, fizycznie przenosi go po mapie i dostarcza do celu. Magazyn może przyjmować tylko wybrane kategorie towarów; gracz ustawia minimalny zapas, limit oraz priorytet. Ładowność i droga wpływają na wydajność. Wozy i złożone szlaki handlowe pojawiają się później.
 
 [Z] Tragarz magazynu odbiera lokalne produkty do własnego magazynu. Tragarz warsztatu lub placu zaopatruje wyłącznie swoje miejsce pracy. Budowniczy najpierw dostarcza brakujące materiały na własny plac, jeśli kurs jest wykonalny. W warsztacie bez przypisanego tragarza materiały przynoszą sami rzemieślnicy. Chwilowa nieobecność tragarza nie zmienia przydziału.

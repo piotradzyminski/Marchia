@@ -95,6 +95,12 @@ func submit_assignment(id: int, profession: StringName, destination: int = 0, re
 	return submit(command)
 
 
+func submit_cancel_building(id: int) -> StringName:
+	var command := Order.new(State.PLAYER_ID, &"cancel_building", [], Vector2.ZERO)
+	command.assignment = id
+	return submit(command)
+
+
 func submit_plan(kind: StringName, cell: Vector2i, turns: int) -> StringName:
 	var command := Order.new(State.PLAYER_ID, &"plan", [], Vector2.ZERO)
 	command.building_def_id = kind
@@ -126,6 +132,10 @@ func submit(command: Order) -> StringName:
 
 
 func _validate(command: Order) -> StringName:
+	if command != null and command.type == &"cancel_building":
+		if buildings == null or jobs == null or command.issuer_id != State.PLAYER_ID or not command.entity_ids.is_empty():
+			return &"invalid_target"
+		return &"accepted" if buildings.can_cancel(command.assignment) else &"invalid_target"
 	if command != null and command.type == &"plan" and buildings != null:
 		if command.issuer_id != State.PLAYER_ID or not command.entity_ids.is_empty() or command.queue_mode != &"replace":
 			return &"invalid_plan"
@@ -201,12 +211,18 @@ func step() -> void:
 			continue
 		# Ownership or membership may have changed since submission.
 		var result := _validate(command)
+		if command.type == &"cancel_building":
+			if result == &"accepted":
+				jobs.close_site(command.assignment)
+				buildings.cancel_plan(command.assignment)
+			results.append(result)
+			continue
 		if result == &"accepted" and command.type == &"assign_job":
 			if command.request_check and not jobs.request_check(command.profession_id, command.assignment, command.entity_ids[0]):
 				results.append(&"occupied")
 				continue
 			for id in command.entity_ids:
-				jobs.assign(_world.character(id), command.profession_id, command.assignment)
+				jobs.assign(_world.character(id), command.profession_id, command.assignment, command.request_check)
 			results.append(result)
 			continue
 		if result == &"accepted" and command.type == &"create_squad":

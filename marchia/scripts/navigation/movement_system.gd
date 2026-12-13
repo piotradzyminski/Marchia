@@ -161,6 +161,20 @@ func _neighbors(unit: State.CharacterState) -> Array[State.CharacterState]:
 	return result
 
 
+# Maintain collision clearance at a shared door without changing normal RTS movement.
+func shared_access(unit: State.CharacterState, goal: Vector2) -> bool:
+	var distance := unit.position_xz.distance_to(goal)
+	if distance > 1.0 or not _nav.segment_clear(unit.position_xz, goal, RADIUS):
+		return false
+	for other in _neighbors(unit):
+		if other.position_xz.distance_to(goal) >= distance:
+			continue
+		var closest := Geometry2D.get_closest_point_to_segment(other.position_xz, unit.position_xz, goal)
+		if closest.distance_to(other.position_xz) < 2.0 * RADIUS:
+			return true
+	return false
+
+
 func _can_step(start: Vector2, end: Vector2, nearby: Array[State.CharacterState]) -> bool:
 	if not _nav.segment_clear(start, end, RADIUS):
 		return false

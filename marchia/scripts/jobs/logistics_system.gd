@@ -83,6 +83,9 @@ func _outputs() -> Array[State.BuildingState]:
 		for site in _world.buildings.values():
 			if _local(site) and site.stage == &"operational" and site.output_inventory_id != 0:
 				_output_sites.append(site)
+		for salvage in _world.salvage_sites.values():
+			if _local(salvage):
+				_output_sites.append(salvage)
 	return _output_sites
 
 
@@ -201,8 +204,8 @@ func valid_target(job: State.JobState) -> bool:
 		var source := _world.inventory(job.source_id)
 		if source == null:
 			return false
-		var site: State.BuildingState = _world.buildings.get(source.owner_id)
-		return _local(site) and site.stage == &"operational" and _output(site) == source \
+		var site: State.BuildingState = _world.buildings.get(source.owner_id, _world.salvage_sites.get(source.owner_id))
+		return _local(site) and site.stage in [&"operational", &"cancelled"] and _output(site) == source \
 			and site.entrances.has(job.pickup_cell)
 	var target: State.BuildingState = _world.buildings.get(job.destination_id)
 	return target != null and target.input_inventory_id == job.buffer_id and (job.loaded \
@@ -211,7 +214,9 @@ func valid_target(job: State.JobState) -> bool:
 
 func _present(job: State.JobState, unit: State.CharacterState, cell: Vector2i) -> bool:
 	return unit.alive and unit.owner_id == job.owner_id and unit.active_job_id == job.id \
-		and job.worker_id == unit.id and unit.position_xz.distance_to(_nav.cell_to_world(cell)) <= 0.001
+		and job.worker_id == unit.id and (unit.position_xz.distance_to(_nav.cell_to_world(cell)) <= 0.001 \
+			or (job.access_point.is_finite() and unit.position_xz.is_equal_approx(job.access_point) \
+			and unit.position_xz.distance_to(_nav.cell_to_world(cell)) <= 1.0))
 
 
 func pickup(job: State.JobState, unit: State.CharacterState) -> StringName:
@@ -222,6 +227,10 @@ func pickup(job: State.JobState, unit: State.CharacterState) -> StringName:
 	var result := _inventory.transfer_reserved(job.source_id, unit.inventory_id, job.item_id, job.amount, job.id, true)
 	if result == &"accepted":
 		job.loaded = true
+		var source := _world.inventory(job.source_id)
+		if source.stacks.is_empty() and _world.salvage_sites.has(source.owner_id):
+			_world.salvage_sites.erase(source.owner_id)
+			_world.recovery_points.erase(source.id)
 	return result
 
 

@@ -5,4 +5,4 @@
 [resource]
 script = ExtResource("1_def")
 id = &"builder"
-job_tags = Array[StringName]([&"site_check", &"delivery"])
+job_tags = Array[StringName]([&"site_check", &"delivery", &"construct"])

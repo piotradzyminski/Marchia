@@ -16,6 +16,7 @@ class BuildingState:
 	var cells: Array[Vector2i] = []
 	var entrances: Array[Vector2i] = []
 	var stage: StringName = &"waiting_materials"
+	var work_done := 0
 	var input_inventory_id: int
 	var output_inventory_id := 0
 	var warehouse_id := 0
@@ -72,6 +73,7 @@ class ReservationBundle:
 class JobState:
 	var id: int
 	var pickup_cell: Vector2i
+	var access_point := Vector2.INF
 	var requested_by := 0
 	var source_id: int
 	var buffer_id: int
@@ -134,6 +136,7 @@ var tick := 0
 var next_sequence := 1
 var pending_commands: Array[Order] = []
 var buildings: Dictionary[int, BuildingState] = {}
+var salvage_sites: Dictionary[int, BuildingState] = {}
 var jobs: Dictionary[int, JobState] = {}
 var assigned_workers: Dictionary[int, Dictionary] = {}
 var warehouse_id := 0

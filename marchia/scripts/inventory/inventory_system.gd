@@ -313,6 +313,23 @@ func _apply_reservation(entry: State.ReservationState, signum: int) -> void:
 		_adjust(store.reserved_out, entry.item_id, signum * entry.amount)
 
 
+# The site owns this bundle across worker changes. Validate every line before committing.
+func finish_construction(site_id: int, store_id: int, cost: Dictionary[StringName, int]) -> bool:
+	var bundle: State.ReservationBundle = _world.reservations.get(site_id)
+	var store := _world.inventory(store_id)
+	if store == null or store.owner_id != site_id or bundle == null or bundle.entries.size() != cost.size():
+		return false
+	for entry in bundle.entries:
+		if entry.inbound or entry.inventory_id != store_id or entry.amount != cost.get(entry.item_id, 0) \
+				or store.stacks.get(entry.item_id, 0) < entry.amount or store.reserved_out.get(entry.item_id, 0) < entry.amount:
+			return false
+	release_reservations(site_id)
+	for entry in bundle.entries:
+		_change_stock(store, _items[entry.item_id], -entry.amount)
+		_record(entry.item_id, -entry.amount, &"construction")
+	return true
+
+
 func release_reservations(job_id: int) -> StringName:
 	var bundle: State.ReservationBundle = _world.reservations.get(job_id)
 	if bundle == null:

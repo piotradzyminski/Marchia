@@ -39,6 +39,7 @@ func new_game() -> void:
 	var normal := ground.global_basis.y if ground != null else Vector3.UP
 	buildings = Buildings.new(world, navigation, inventory, normal)
 	runner.buildings = buildings
+	runner.jobs.buildings = buildings
 	formations = runner.formations
 	for point in initial_positions:
 		world.create_character(point)

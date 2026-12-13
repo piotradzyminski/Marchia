@@ -13,6 +13,7 @@ const InventoryTests = preload("res://tests/inventory_tests.gd")
 const StorageTests = preload("res://tests/storage_tests.gd")
 const BuildingTests = preload("res://tests/building_tests.gd")
 const JobTests = preload("res://tests/job_tests.gd")
+const Construction = preload("res://tests/construction_tests.gd")
 const Economy = preload("res://tests/economy_tests.gd")
 const LogisticsTests = preload("res://tests/logistics_tests.gd")
 const SquadTests = preload("res://tests/squad_tests.gd")
@@ -58,6 +59,8 @@ func _tests() -> Array[Callable]:
 		BuildingTests.plan_access, BuildingTests.plan_shortcuts, BuildingTests.plan_controls])
 	tests.append_array([JobTests.workstation, JobTests.direct_priority, JobTests.job_board,
 		JobTests.job_cleanup, JobTests.claim_timeout, JobTests.job_shortcut])
+	tests.append_array([Construction.eco_t06, Construction.eco_t07, Construction.cancel_work,
+		Construction.cancel_trips, Construction.warehouse_crews, Construction.build_shortcuts])
 	tests.append_array([Economy.eco_t01, Economy.eco_t02, Economy.eco_t03, Economy.eco_t04, Economy.eco_t05])
 	tests.append_array([LogisticsTests.physical_delivery, LogisticsTests.delivery_interrupt,
 		LogisticsTests.delivery_loss, LogisticsTests.delivery_death, LogisticsTests.delivery_blocked,

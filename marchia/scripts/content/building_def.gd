@@ -1,6 +1,7 @@
 class_name BuildingDef
 extends Resource
 
+@export_range(1, 36000) var work_ticks := 150
 @export var id: StringName
 @export var name_key: StringName
 @export var footprint_cells: Array[Vector2i] = []
@@ -9,7 +10,7 @@ extends Resource
 
 
 func is_valid() -> bool:
-	if id.is_empty() or name_key.is_empty() or footprint_cells.is_empty() or entrances.is_empty():
+	if work_ticks <= 0 or id.is_empty() or name_key.is_empty() or footprint_cells.is_empty() or entrances.is_empty():
 		return false
 	var seen: Dictionary[Vector2i, bool] = {}
 	for cell in footprint_cells:

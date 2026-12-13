@@ -67,6 +67,14 @@ func _processed(sequence: int, result: StringName) -> void:
 		_dirty = true
 
 
+func _latest_plan() -> int:
+	var latest := 0
+	for site in session.world.buildings.values():
+		if session.buildings.can_cancel(site.id):
+			latest = site.id
+	return latest
+
+
 func _request_check() -> void:
 	var world := session.world
 	if _check_sequence != 0:
@@ -74,10 +82,10 @@ func _request_check() -> void:
 	var ids: Array[int] = $"../Selection".selected_ids()
 	if ids.is_empty():
 		ids = world.character_ids()
-	if ids.is_empty() or world.buildings.is_empty():
+	_check_destination = _latest_plan()
+	if ids.is_empty() or not _check_destination:
 		_check_message = tr("Najpierw postaw plan i wybierz postać")
 		return
-	_check_destination = world.buildings.keys().back()
 	_check_sequence = world.next_sequence
 	var result := session.runner.submit_assignment(ids[0], &"builder", _check_destination, true)
 	if result != &"accepted":
@@ -90,18 +98,30 @@ func _request_check() -> void:
 func _unhandled_input(event: InputEvent) -> void:
 	if event is InputEventKey and event.pressed and not event.echo:
 		match event.keycode:
-			KEY_T:
+			KEY_T, KEY_K, KEY_DELETE:
 				if not OS.has_feature("editor") or session.world.warehouse_id == 0:
 					return
-				var selected: Array[int] = $"../Selection".selected_ids()
-				if selected.is_empty():
-					selected = session.world.character_ids()
-				if not selected.is_empty():
-					_carrier = selected[0]
-					var target := session.world.warehouse_id
-					if not event.shift_pressed and not session.world.buildings.is_empty():
-						target = session.world.buildings.keys().back()
-					session.runner.submit_assignment(_carrier, &"carrier", target)
+				_check_job = 0
+				_check_message = ""
+				var target := _latest_plan()
+				if event.keycode == KEY_DELETE:
+					if target:
+						session.runner.submit_cancel_building(target)
+				else:
+					var builder: bool = event.keycode == KEY_K
+					if not builder and (event.shift_pressed or not target):
+						target = session.world.warehouse_id
+					var selected: Array[int] = $"../Selection".selected_ids()
+					if selected.is_empty():
+						for id in session.world.character_ids():
+							if session.world.character(id).alive:
+								selected.append(id)
+							if selected.size() >= (2 if builder else 1):
+								break
+					if target and not selected.is_empty():
+						_carrier = selected[0]
+						for id in selected:
+							session.runner.submit_assignment(id, &"builder" if builder else &"carrier", target)
 			KEY_J:
 				if not OS.has_feature("editor") or session.world.warehouse_id == 0:
 					return
@@ -217,6 +237,10 @@ func _transport_status() -> String:
 		if job.failure_reason == &"return_full":
 			label = tr("Brak miejsca na zwrot")
 		return tr("STR %d · %s · Deski: %d") % [unit.strength, label, job.amount if job.loaded else 0]
+	if unit.profession_id == &"builder" and unit.idle_reason == &"no_input":
+		return tr("Budowa · brak desek w magazynie")
+	if unit.profession_id == &"builder" and unit.idle_reason == &"insufficient_carry_capacity":
+		return tr("Budowa · brak wolnego udźwigu")
 	if unit.profession_id != &"carrier":
 		return tr("T   Ostatni plan · Shift+T   Magazyn")
 	if unit.idle_reason == &"insufficient_carry_capacity":
@@ -241,7 +265,7 @@ func _draw() -> void:
 			&"cancelled": tr("Anulowano")}
 		text = tr("Kontrola placu · %s · %d%%") % [phases[job.phase], roundi(100.0 * job.progress / job.duration_ticks)]
 	if text.is_empty():
-		text = tr("J   Wyślij pracownika do ostatniego planu")
+		text = tr("K   Buduj · Del   Anuluj plan · J   Kontrola")
 	_label(Vector2(590, 34), text, GOLD)
 	_label(Vector2(590, 64), _transport_status(), BLUE)
 	_tile(world.warehouse_access, GOLD)
@@ -249,16 +273,28 @@ func _draw() -> void:
 	var store := world.inventory(world.warehouse_id)
 	if store != null:
 		_label(depot + Vector2(-54, 29), tr("Magazyn · %d") % store.stacks.get(&"plank", 0), GOLD)
+	for salvage in world.salvage_sites.values():
+		var door: Vector2i = salvage.entrances[0]
+		_tile(door, GOLD)
+		var count: int = world.inventory(salvage.output_inventory_id).stacks.get(&"plank", 0)
+		_label(_screen(session.navigation.cell_to_world(door)), tr("Odzysk %d · Shift+T") % count, GOLD)
 	for building in world.buildings.values():
+		var done: bool = building.stage == &"operational"
 		for tile in building.cells:
-			_tile(tile, BLUE)
+			_tile(tile, GREEN if done else BLUE)
 		for door in building.entrances:
 			_tile(door, GOLD)
 		var buffer := world.inventory(building.input_inventory_id)
 		if buffer != null:
 			var point := _screen(session.navigation.cell_to_world(building.cell))
 			var definition: Buildings.Definition = Buildings.DEFINITIONS[building.def_id]
-			_label(point + Vector2(-35, -16), tr("Deski %d/%d") % [buffer.stacks.get(&"plank", 0), definition.construction_cost[&"plank"]], BLUE)
+			var caption := tr("Deski %d/%d · w drodze %d") % [buffer.stacks.get(&"plank", 0),
+				definition.construction_cost[&"plank"], buffer.reserved_in.get(&"plank", 0)]
+			if done:
+				caption = tr("%s · gotowe") % tr(definition.name_key)
+			elif building.stage == &"constructing":
+				caption = tr("Budowa %d%%") % floori(100.0 * building.work_done / definition.work_ticks)
+			_label(point + Vector2(-35, -16), caption, GREEN if done else BLUE)
 	for queued in _pending.values():
 		for tile in queued.cells:
 			_tile(tile, Color("d0abff"))
