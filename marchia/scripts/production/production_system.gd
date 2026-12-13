@@ -83,6 +83,8 @@ func duration(recipe: Recipe) -> int:
 
 
 func readiness(site: State.BuildingState, recipe: Recipe) -> StringName:
+	if site.production_paused:
+		return &"production_paused"
 	if site.cycle_id:
 		return &"occupied"
 	var input := _world.inventory(site.input_inventory_id)

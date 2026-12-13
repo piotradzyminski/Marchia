@@ -73,6 +73,24 @@ static func building_management(scene: Node) -> String:
 	await _refresh(p)
 	if p._site_tab != 2 or not p._details.text.contains("Drewno") or not p._details.text.contains("%"):
 		return "No live production details."
+	if s.runner.submit_production(camp.id, false, 3) == &"accepted" or s.runner.submit_production(w.warehouse_id, true, 0) == &"accepted":
+		return "Invalid production settings accepted."
+	var cycle := w.jobs[camp.cycle_id]
+	var progress := cycle.progress
+	s.runner.set_speed(0)
+	Buttons._click(p._pause_cycle)
+	Buttons._click(p._priorities.get_child(3))
+	if camp.production_paused or camp.priority != 0 or w.pending_commands.size() != 2:
+		return "Production settings bypassed pause."
+	s.runner.set_speed(1)
+	Jobs._advance(s, 420)
+	await _refresh(p)
+	if not camp.production_paused or camp.priority != 2 or cycle.progress != progress or not w.reservations.has(cycle.id):
+		return "Paused production lost progress, reservation or priority."
+	Buttons._click(p._pause_cycle)
+	Jobs._advance(s, 6)
+	if camp.production_paused or cycle.progress > progress + 6 or camp.cycle_id != cycle.id:
+		return "Production caught up on paused ticks."
 	Mouse._click_cell(p, mill.cell)
 	await _refresh(p)
 	if p._site_tab != 2 or p._site_id != mill.id or not p._details.text.contains("Deski"):

@@ -32,6 +32,7 @@ class BuildingState:
 	var warehouse_id := 0
 	var input_targets: Dictionary[StringName, int] = {}
 	var priority := 0
+	var production_paused := false
 
 class SquadState:
 	var id: int

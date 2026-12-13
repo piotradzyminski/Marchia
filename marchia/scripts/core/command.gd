@@ -9,6 +9,8 @@ var formation_id: StringName
 var building_def_id: StringName
 var profession_id: StringName
 var assignment := 0
+var production_paused := false
+var site_priority := 0
 var request_check := false
 var job_id := 0
 var cell: Vector2i

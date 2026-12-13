@@ -191,6 +191,22 @@ func _enqueue(job: State.JobState) -> void:
 	queue.insert(queue.bsearch_custom(job, _earlier), job)
 
 
+func configure_production(site: State.BuildingState, paused: bool, priority: int) -> void:
+	var cycle := at_station(&"produce", site.id)
+	if cycle != null and cycle.kind == &"produce" and cycle.destination_id == site.id:
+		if cycle.phase == &"working" and site.production_paused and not paused:
+			cycle.last_progress_tick = _world.tick
+		cycle.priority = priority
+		if cycle.phase == &"pending":
+			_pending[cycle.kind].sort_custom(_earlier)
+	for delivery: State.JobState in _deliveries.get(site.id, {}).values():
+		delivery.priority = priority
+	if _deliveries.has(site.id) and _pending.has(&"delivery"):
+		_pending[&"delivery"].sort_custom(_earlier)
+	site.production_paused = paused
+	site.priority = priority
+
+
 func _pick(unit: State.CharacterState, definition: Profession) -> State.JobState:
 	var best: State.JobState
 	var distance := INF
@@ -202,6 +218,8 @@ func _pick(unit: State.CharacterState, definition: Profession) -> State.JobState
 			continue
 		var queue: Array = _pending.get(kind, [])
 		if unit.assignment != 0:
+			if kind == &"produce" and _world.buildings.has(unit.assignment) and _world.buildings[unit.assignment].production_paused:
+				continue
 			var assigned := at_station(kind, unit.assignment)
 			if assigned != null and assigned.phase == &"pending" and assigned.destination_id == unit.assignment \
 					and assigned.kind == kind and assigned.requested_by in [0, unit.id]:
@@ -405,6 +423,8 @@ func work() -> void:
 			continue
 		if not _at_station(job, unit):
 			_release(job, &"station_lost", true)
+			continue
+		if job.kind == &"produce" and _world.buildings[job.destination_id].production_paused:
 			continue
 		var elapsed := mini(job.duration_ticks - job.progress, _world.tick - job.last_progress_tick)
 		if job.kind == &"construct" and not buildings.advance_work(job.destination_id, elapsed):

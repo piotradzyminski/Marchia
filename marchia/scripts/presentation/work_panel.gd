@@ -37,6 +37,11 @@ var _jobs := VBoxContainer.new()
 var _staff := VBoxContainer.new()
 var _unit_tab := 1
 var _site_tab := 1
+var _controls := HBoxContainer.new()
+var _priorities := HBoxContainer.new()
+var _pause_cycle: Button
+var _shown_priority := 0
+var _shown_pause := false
 var _pack_tab := 0
 var _members: Dictionary = {}
 var _hiring: StringName
@@ -79,6 +84,23 @@ func _ready() -> void:
 	_tabs(detail, _unit_tabs, UNIT_TABS)
 	_tabs(detail, _site_tabs, SITE_TABS)
 	_text(detail, _details)
+	detail.add_child(_controls)
+	_controls.hide()
+	_pause_cycle = _button("PauseCycle", tr("Wstrzymaj"))
+	_pause_cycle.pressed.connect(_toggle_cycle)
+	_controls.add_child(_pause_cycle)
+	var caption := Label.new()
+	caption.text = tr("Priorytet")
+	caption.add_theme_font_size_override("font_size", 13)
+	_controls.add_child(caption)
+	_controls.add_child(_priorities)
+	_priorities.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	for label in ["Niski", "Normalny", "Wysoki", "Pilny"]:
+		var index := _priorities.get_child_count()
+		var button := _button("Priority%d" % index, tr(label))
+		button.toggle_mode = true
+		button.pressed.connect(_set_priority.bind(index - 1))
+		_priorities.add_child(button)
 	_scroll(detail, _staff)
 	detail.add_child(_jobs)
 	_jobs.add_theme_constant_override("separation", 3)
@@ -391,6 +413,31 @@ func _remove_worker(id: int) -> void:
 		session.runner.submit_assignment(id, &"")
 
 
+func _toggle_cycle() -> void:
+	session.runner.submit_production(_site_id, not _shown_pause, _shown_priority)
+	_show_settings(session.world.buildings.get(_site_id))
+
+
+func _set_priority(priority: int) -> void:
+	session.runner.submit_production(_site_id, _shown_pause, priority)
+	_show_settings(session.world.buildings.get(_site_id))
+
+
+func _show_settings(site: State.BuildingState) -> void:
+	if site == null:
+		return
+	_shown_pause = site.production_paused
+	_shown_priority = site.priority
+	for command in session.world.pending_commands:
+		if command.type == &"set_production" and command.assignment == site.id:
+			_shown_pause = command.production_paused
+			_shown_priority = command.site_priority
+	_highlight(_priorities, _shown_priority + 1)
+	_pause_cycle.text = tr("Wznów") if _shown_pause else tr("Wstrzymaj")
+	if _shown_pause != site.production_paused or _shown_priority != site.priority:
+		_site_card.text += "\n" + tr("Zmiana w kolejce")
+
+
 func _production(site: State.BuildingState) -> String:
 	var recipe := session.production.recipe_for(site.id)
 	if recipe == null:
@@ -406,6 +453,10 @@ func _production(site: State.BuildingState) -> String:
 		inputs.append(tr("1 × Drzewo"))
 		extra = "\n" + tr("Drzewa w lesie: %d") % session.world.resource_nodes[site.resource_id].remaining
 	var text := "[color=#8bddca]%s  →  %s[/color]\n" % [", ".join(inputs), ", ".join(outputs)]
+	if site.production_paused:
+		text += tr("Wstrzymano") + " · "
+		if not site.cycle_id:
+			return text + tr("Brak aktywnego cyklu") + extra
 	var cycle: State.JobState = session.world.jobs.get(site.cycle_id)
 	if cycle != null:
 		text += tr("Pracownik %d · %d%%") % [cycle.worker_id, floori(100.0 * cycle.progress / cycle.duration_ticks)]
@@ -452,7 +503,7 @@ func _building(site: State.BuildingState) -> void:
 			stock += "\n" + _storage(site.output_inventory_id, tr("Wyjście"))
 		if _inventory.text != stock:
 			_inventory.text = stock
-		status = tr("Gotowy")
+		status = tr("Wstrzymano produkcję") if site.production_paused else tr("Gotowy")
 		if site.stage != &"operational":
 			status = tr("Budowa · %d%%") % floori(100.0 * site.work_done / definition.work_ticks)
 			for item in definition.construction_cost:
@@ -460,6 +511,9 @@ func _building(site: State.BuildingState) -> void:
 	_site_card.text = title + "\n" + status
 	_staff.get_parent().visible = _site_tab == 1
 	_details.visible = _site_tab != 1
+	_controls.visible = _site_tab == 2
+	if _controls.visible:
+		_show_settings(site)
 	match _site_tab:
 		0: _details.text = tr("Przydział miejsca zamieszkania nie jest jeszcze dostępny.")
 		1: _staff_list()
@@ -482,6 +536,7 @@ func _process(_delta: float) -> void:
 		_store_title.visible = target != 0
 		_site_tabs.visible = target != 0
 		_staff.get_parent().hide()
+		_controls.hide()
 		_jobs.hide()
 		_details.hide()
 	if not visible:

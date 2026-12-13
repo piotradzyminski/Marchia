@@ -95,6 +95,14 @@ func submit_assignment(id: int, profession: StringName, destination: int = 0, re
 	return submit(command)
 
 
+func submit_production(id: int, paused: bool, priority: int) -> StringName:
+	var command := Order.new(State.PLAYER_ID, &"set_production", [], Vector2.ZERO)
+	command.assignment = id
+	command.production_paused = paused
+	command.site_priority = priority
+	return submit(command)
+
+
 func submit_cancel_building(id: int) -> StringName:
 	var command := Order.new(State.PLAYER_ID, &"cancel_building", [], Vector2.ZERO)
 	command.assignment = id
@@ -125,6 +133,8 @@ func submit(command: Order) -> StringName:
 	queued.turns = command.turns
 	queued.profession_id = command.profession_id
 	queued.assignment = command.assignment
+	queued.production_paused = command.production_paused
+	queued.site_priority = command.site_priority
 	queued.request_check = command.request_check
 	_world.next_sequence += 1
 	_world.pending_commands.append(queued)
@@ -132,6 +142,11 @@ func submit(command: Order) -> StringName:
 
 
 func _validate(command: Order) -> StringName:
+	if command != null and command.type == &"set_production":
+		if jobs == null or jobs.production == null or command.issuer_id != State.PLAYER_ID or not command.entity_ids.is_empty() \
+				or command.site_priority < -1 or command.site_priority > 2:
+			return &"invalid_command"
+		return &"accepted" if jobs.production.recipe_for(command.assignment) != null else &"invalid_target"
 	if command != null and command.type == &"cancel_building":
 		if buildings == null or jobs == null or command.issuer_id != State.PLAYER_ID or not command.entity_ids.is_empty():
 			return &"invalid_target"
@@ -211,6 +226,11 @@ func step() -> void:
 			continue
 		# Ownership or membership may have changed since submission.
 		var result := _validate(command)
+		if command.type == &"set_production":
+			if result == &"accepted":
+				jobs.configure_production(_world.buildings[command.assignment], command.production_paused, command.site_priority)
+			results.append(result)
+			continue
 		if command.type == &"cancel_building":
 			if result == &"accepted":
 				jobs.close_site(command.assignment)
