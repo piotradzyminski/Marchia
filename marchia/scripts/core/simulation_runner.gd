@@ -9,10 +9,14 @@ const Navigation := preload("res://scripts/navigation/navigation_service.gd")
 const Movement := preload("res://scripts/navigation/movement_system.gd")
 const Formations := preload("res://scripts/formations/formation_system.gd")
 const Inventory := preload("res://scripts/inventory/inventory_system.gd")
+const Buildings := preload("res://scripts/buildings/building_system.gd")
+const Jobs := preload("res://scripts/jobs/job_system.gd")
 const TICKS_PER_SECOND := 30
 const MAX_STEPS := 4
 
 var formations: Formations
+var buildings: Buildings
+var jobs: Jobs
 var _world: State
 var _navigation: Navigation
 var _movement: Movement
@@ -26,7 +30,9 @@ func _init(world: State, navigation: Navigation = null, inventory: Inventory = n
 	_navigation = navigation
 	if navigation != null:
 		_movement = Movement.new(world, navigation, TICKS_PER_SECOND)
-		formations = Formations.new(world, navigation, inventory)
+		var stock := inventory if inventory != null else Inventory.new(world)
+		formations = Formations.new(world, navigation, stock)
+		jobs = Jobs.new(world, navigation, _movement, stock)
 
 
 func cancel_path(id: int) -> void:
@@ -81,6 +87,22 @@ func submit_squad(issuer_id: int, squad_id: int, kind: StringName,
 	return submit(command)
 
 
+func submit_assignment(id: int, profession: StringName, destination: int = 0, request_check := false) -> StringName:
+	var command := Order.new(State.PLAYER_ID, &"assign_job", [id], Vector2.ZERO)
+	command.profession_id = profession
+	command.assignment = destination
+	command.request_check = request_check
+	return submit(command)
+
+
+func submit_plan(kind: StringName, cell: Vector2i, turns: int) -> StringName:
+	var command := Order.new(State.PLAYER_ID, &"plan", [], Vector2.ZERO)
+	command.building_def_id = kind
+	command.cell = cell
+	command.turns = turns
+	return submit(command)
+
+
 func submit(command: Order) -> StringName:
 	var result := _validate(command)
 	if result != &"accepted":
@@ -92,14 +114,32 @@ func submit(command: Order) -> StringName:
 	queued.squad_revision = command.squad_revision
 	queued.formation_id = command.formation_id
 	queued.front = command.front
+	queued.building_def_id = command.building_def_id
+	queued.cell = command.cell
+	queued.turns = command.turns
+	queued.profession_id = command.profession_id
+	queued.assignment = command.assignment
+	queued.request_check = command.request_check
 	_world.next_sequence += 1
 	_world.pending_commands.append(queued)
 	return result
 
 
 func _validate(command: Order) -> StringName:
-	if command == null or command.type not in [&"move", &"stop", &"hold", &"create_squad", &"form"]:
+	if command != null and command.type == &"plan" and buildings != null:
+		if command.issuer_id != State.PLAYER_ID or not command.entity_ids.is_empty() or command.queue_mode != &"replace":
+			return &"invalid_plan"
+		return buildings.preview(command.building_def_id, command.cell, command.turns).result
+	if command == null or command.type not in [&"move", &"stop", &"hold", &"create_squad", &"form", &"assign_job"]:
 		return &"unsupported_command"
+	if command.type == &"assign_job":
+		if jobs == null or command.squad_id != 0 or command.issuer_id != State.PLAYER_ID:
+			return &"invalid_assignment"
+		if command.request_check and (not OS.has_feature("editor") or command.assignment == 0):
+			return &"invalid_assignment"
+		var check := jobs.validate_assignment(command.profession_id, command.assignment)
+		if check != &"accepted":
+			return check
 	if command.type in [&"create_squad", &"form"] and formations == null:
 		return &"unsupported_command"
 	if command.type == &"form" and command.squad_id == 0:
@@ -156,8 +196,19 @@ func step() -> void:
 		_world.pending_commands = []
 	var results: Array[StringName] = []
 	for command in batch:
+		if command.type == &"plan":
+			results.append(buildings.commit(command.building_def_id, command.cell, command.turns))
+			continue
 		# Ownership or membership may have changed since submission.
 		var result := _validate(command)
+		if result == &"accepted" and command.type == &"assign_job":
+			if command.request_check and not jobs.request_check(command.profession_id, command.assignment, command.entity_ids[0]):
+				results.append(&"occupied")
+				continue
+			for id in command.entity_ids:
+				jobs.assign(_world.character(id), command.profession_id, command.assignment)
+			results.append(result)
+			continue
 		if result == &"accepted" and command.type == &"create_squad":
 			var created := formations.create_squad(command.issuer_id, command.entity_ids)
 			results.append(&"accepted" if created != 0 else &"invalid_squad")
@@ -176,6 +227,9 @@ func step() -> void:
 				slots = _movement.destinations(command.target_position, command.entity_ids.size())
 			for id in command.entity_ids:
 				var unit := _world.character(id)
+				if jobs != null:
+					jobs.interrupt(unit, &"direct_order")
+					unit.resume_work_tick = _world.tick + Jobs.PLAN_INTERVAL
 				var orders := unit.order_queue
 				if command.queue_mode == &"replace":
 					cancel_path(id)
@@ -201,8 +255,10 @@ func step() -> void:
 				if orders.size() == 1 and _movement != null:
 					_movement.begin(unit)
 	if _navigation != null:
+		jobs.plan()
 		_navigation.process_tick()
 		_movement.step()
 		formations.step()
+		jobs.work()
 	for i in batch.size():
 		command_processed.emit(batch[i].sequence, results[i])

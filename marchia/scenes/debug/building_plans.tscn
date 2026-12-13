@@ -1,0 +1,9 @@
+[gd_scene format=3]
+
+[ext_resource type="PackedScene" path="res://scenes/main/main.tscn" id="1_main"]
+
+[node name="BuildingPlans" instance=ExtResource("1_main")]
+
+[node name="GameSession" parent="." index="2"]
+starting_depot = Vector2(-5.5, 4.5)
+starting_planks = 20

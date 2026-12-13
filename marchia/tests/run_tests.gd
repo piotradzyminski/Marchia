@@ -10,6 +10,11 @@ const MovementTests = preload("res://tests/movement_tests.gd")
 const OrderTests = preload("res://tests/order_tests.gd")
 const ScenarioTests = preload("res://tests/rts_twenty_tests.gd")
 const InventoryTests = preload("res://tests/inventory_tests.gd")
+const StorageTests = preload("res://tests/storage_tests.gd")
+const BuildingTests = preload("res://tests/building_tests.gd")
+const JobTests = preload("res://tests/job_tests.gd")
+const Economy = preload("res://tests/economy_tests.gd")
+const LogisticsTests = preload("res://tests/logistics_tests.gd")
 const SquadTests = preload("res://tests/squad_tests.gd")
 const FormationTests = preload("res://tests/formation_tests.gd")
 const StanceTests = preload("res://tests/stance_tests.gd")
@@ -42,11 +47,21 @@ func _tests() -> Array[Callable]:
 	tests.append_array([ScenarioTests.building, ScenarioTests.twenty])
 	tests.append_array([InventoryTests.balance, InventoryTests.hands,
 		InventoryTests.validation, InventoryTests.lifecycle])
+	tests.append_array([StorageTests.last_item, StorageTests.atomic_bundle,
+		StorageTests.backpack_reservations, StorageTests.storage_validation])
 	tests.append_array([SquadTests.membership, SquadTests.orders, SquadTests.control_group])
 	tests.append_array([FormationTests.geometry, FormationTests.assignment])
 	tests.append_array([FormationTests.cohesion, FormationTests.squad_passage, FormationTests.open_march])
 	tests.append_array([StanceTests.missing_equipment, StanceTests.shield_wall, StanceTests.brace])
 	tests.append_array([PanelTests.panel_creation, PanelTests.panel_eight])
+	tests.append_array([BuildingTests.plan_preview, BuildingTests.plan_commit,
+		BuildingTests.plan_access, BuildingTests.plan_shortcuts, BuildingTests.plan_controls])
+	tests.append_array([JobTests.workstation, JobTests.direct_priority, JobTests.job_board,
+		JobTests.job_cleanup, JobTests.claim_timeout, JobTests.job_shortcut])
+	tests.append_array([Economy.eco_t01, Economy.eco_t02, Economy.eco_t03, Economy.eco_t04, Economy.eco_t05])
+	tests.append_array([LogisticsTests.physical_delivery, LogisticsTests.delivery_interrupt,
+		LogisticsTests.delivery_loss, LogisticsTests.delivery_death, LogisticsTests.delivery_blocked,
+		LogisticsTests.delivery_competition, LogisticsTests.delivery_capacity, LogisticsTests.delivery_shortcut])
 	return tests
 
 

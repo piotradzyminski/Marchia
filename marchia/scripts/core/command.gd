@@ -6,6 +6,13 @@ var squad_id := 0
 var squad_revision := 0
 var formation_anchor := Vector2.INF
 var formation_id: StringName
+var building_def_id: StringName
+var profession_id: StringName
+var assignment := 0
+var request_check := false
+var job_id := 0
+var cell: Vector2i
+var turns := 0
 var front := Vector2.ZERO
 var issuer_id: int
 var type: StringName

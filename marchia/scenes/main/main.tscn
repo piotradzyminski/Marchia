@@ -6,6 +6,7 @@
 [ext_resource type="Script" path="res://scripts/presentation/selection.gd" id="4_selection"]
 [ext_resource type="Script" path="res://scripts/presentation/order_input.gd" id="5_orders"]
 [ext_resource type="Script" path="res://scripts/presentation/squad_panel.gd" id="6_squad"]
+[ext_resource type="Script" path="res://scenes/debug/building_plans.gd" id="7_plans"]
 
 [sub_resource type="BoxShape3D" id="Shape_ground"]
 size = Vector3(24, 0.4, 24)
@@ -98,9 +99,10 @@ projection = 1
 current = true
 size = 30.0
 
-[node name="GameSession" type="Node" parent="." node_paths=PackedStringArray("world_view", "obstacles")]
+[node name="GameSession" type="Node" parent="." node_paths=PackedStringArray("world_view", "obstacles", "ground")]
 script = ExtResource("2_session")
 world_view = NodePath("../WorldView")
+ground = NodePath("../WorldView/Terrain/Ground")
 initial_positions = PackedVector2Array(0, 3, 2, 2, 4, 1)
 obstacles = [NodePath("../WorldView/Terrain/TallRock"), NodePath("../WorldView/Terrain/LowRock"), NodePath("../WorldView/Terrain/SmallRock")]
 
@@ -138,5 +140,15 @@ offset_right = 280.0
 offset_bottom = 54.0
 mouse_force_pass_scroll_events = false
 script = ExtResource("6_squad")
+
+[node name="Plans" type="Node2D" parent="HUD"]
+script = ExtResource("7_plans")
+
+[node name="Legend" type="Control" parent="HUD/Plans"]
+offset_left = 12.0
+offset_top = 12.0
+offset_right = 568.0
+offset_bottom = 106.0
+mouse_force_pass_scroll_events = false
 
 [connection signal="gui_input" from="HUD/Panel" to="HUD/Selection" method="on_panel_input"]

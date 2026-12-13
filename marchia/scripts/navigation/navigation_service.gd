@@ -50,6 +50,38 @@ func _free(cell: Vector2i) -> bool:
 	return _grid.region.has_point(cell) and not _grid.is_point_solid(cell)
 
 
+func contains_cell(cell: Vector2i) -> bool:
+	return _grid.region.has_point(cell)
+
+
+# Four-way reachability matches the grid's no-corner-cutting connectivity.
+# Never toggle live solids or consume path requests during a building preview.
+func connected_after_block(start: Vector2i, goals: Array[Vector2i], cells: Array[Vector2i]) -> bool:
+	var seen: Dictionary[Vector2i, bool] = {}
+	for cell in cells:
+		seen[cell] = true
+	if seen.has(start) or not _free(start):
+		return false
+	var remaining: Dictionary[Vector2i, bool] = {}
+	for goal in goals:
+		remaining[goal] = true
+	var queue: Array[Vector2i] = [start]
+	seen[start] = true
+	var cursor := 0
+	while cursor < queue.size():
+		var current := queue[cursor]
+		cursor += 1
+		remaining.erase(current)
+		if remaining.is_empty():
+			return true
+		for offset: Vector2i in [Vector2i.LEFT, Vector2i.RIGHT, Vector2i.UP, Vector2i.DOWN]:
+			var neighbor := current + offset
+			if not seen.has(neighbor) and _free(neighbor):
+				seen[neighbor] = true
+				queue.append(neighbor)
+	return false
+
+
 func is_walkable(point: Vector2, radius: float = 0.0) -> bool:
 	if not point.is_finite() or not is_finite(radius) or radius < 0:
 		return false

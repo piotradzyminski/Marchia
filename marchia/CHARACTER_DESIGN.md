@@ -1,10 +1,10 @@
 # MARCHIA — CHARACTER DESIGN
 
-**Wersja:** 0.1  
+**Wersja:** 0.2  
 **Data:** 2026-12-13  
 **Status:** model projektowy zatwierdzony przez właściciela; szczegóły balansu i implementacji do walidacji  
 **Lokalizacja:** główny katalog repozytorium, obok `GDD.md`  
-**Dokumenty powiązane:** `GDD.md`, `TDD.md`, `AGENTS.md`, `ROADMAP.md`, `ART_DIRECTION.md` (v0.1)
+**Dokumenty powiązane:** `GDD.md`, `TDD.md`, `AGENTS.md`, `ROADMAP.md`, `ART_DIRECTION.md` (v0.1), `ECONOMY_DESIGN.md` (v0.1)
 
 ## 0. Kontrakt dokumentu
 
@@ -16,7 +16,7 @@ Dokument uszczegóławia wspólny model postaci Marchii: mieszkańców, protagon
 - **[P]** — proponowana reguła szczegółowa, liczba, struktura lub rozwiązanie do walidacji; nie jest dodatkowym zatwierdzonym wymaganiem.
 - **[OPEN]** — decyzja wciąż otwarta.
 
-W sprawach projektowych dotyczących postaci niniejszy dokument rejestruje nowsze decyzje właściciela względem GDD v0.1. TDD pozostaje źródłem kontraktów technicznych, ROADMAP wyznacza kolejność implementacji, a AGENTS zasady pracy agenta. W razie konfliktu Codex wskazuje go i nie zmienia architektury ani zakresu MVP bez uzgodnienia. Dokumenty bazowe nie zostały automatycznie zmodyfikowane.
+W sprawach projektowych dotyczących postaci niniejszy dokument rejestruje nowsze decyzje właściciela względem GDD v0.1. TDD pozostaje źródłem kontraktów technicznych, ROADMAP wyznacza kolejność implementacji, a AGENTS zasady pracy agenta. W razie konfliktu Codex wskazuje go i nie zmienia architektury ani zakresu MVP bez uzgodnienia. Dokumenty bazowe nie zostały automatycznie zmodyfikowane. Wersja 0.2 uwzględnia dodatkowe zatwierdzone decyzje logistyczne LOG-Z01–04 oraz LOG04. Szczegóły gospodarcze, rezerwacje i otwarte propozycje opisuje `ECONOMY_DESIGN.md`.
 
 ## 1. Wizja i filary
 
@@ -58,6 +58,16 @@ Nie zakłada się odrębnych klas encji dla cywilów, bohaterów i wojowników, 
 | CH17 | NPC | Wspólny model; uproszczona symulacja na odległość | Model MVP; LOD świata DOC |
 | CH18 | Towarzysze | Postacie fabularne i rekrutowani mieszkańcy | Ograniczony zestaw MVP; pełna swoboda DOC |
 
+Dodatkowe decyzje zatwierdzone 13 grudnia 2026 r. (identyfikatory zgodne z ECONOMY_DESIGN §2):
+
+| ID | Decyzja [Z] | Etap |
+|---|---|---|
+| LOG-Z01 | Budowniczy priorytetowo dostarcza materiały z magazynu na własną budowę. | M3 |
+| LOG-Z02 | Tragarz magazynu zbiera towary z otoczenia do przypisanego magazynu. | M3 |
+| LOG-Z03 | Tragarz warsztatu lub budowy zaopatruje własne miejsce pracy. | M3 |
+| LOG-Z04 | Warsztat bez tragarza zaopatrują jego rzemieślnicy. | M3 |
+| LOG04 | Bazowy udźwig surowców wynosi `floor(STR / 4)` jednostek. | M3 |
+
 ## 3. Tożsamość i model mieszkańca
 
 ### 3.1. Dane postaci
@@ -97,7 +107,7 @@ Jedna postać może posiadać kilka kwalifikacji i ról, ale nie może jednocze�
 
 ### 4.1. Atrybuty podstawowe [Z]
 
-Skala robocza 1–20, gdzie 10 oznacza przeciętnego dorosłego człowieka. Atrybuty zmieniają się wolniej niż umiejętności. Szczegółowe przeliczniki pozostają [P].
+Skala robocza 1–20, gdzie 10 oznacza przeciętnego dorosłego człowieka. Atrybuty zmieniają się wolniej niż umiejętności. Szczegółowe przeliczniki pozostają [P], z wyjątkiem zatwierdzonego udźwigu surowców LOG04 (§10.1).
 
 | ID | Atrybut | Zastosowanie |
 |---|---|---|
@@ -112,7 +122,7 @@ Skala robocza 1–20, gdzie 10 oznacza przeciętnego dorosłego człowieka. Atry
 
 Wartość bazowa opisuje predyspozycje, wartość efektywna uwzględnia wiek, stan zdrowia i czasowe modyfikatory. Rany nie usuwają wyuczonej wiedzy. Wydajność lub trafienie nie powinny wielokrotnie premiować tego samego czynnika (np. DEX za precyzję, umiejętność kowalstwa za fachowość, nie dwa identyczne bonusy).
 
-[MVP] Zgodnie z GDD wystarczą podstawowe wartości zdrowia, zdolności bojowej, ruchu i umiejętności zawodowej; pełny model ośmiu atrybutów jest kierunkiem docelowym, nie obowiązkowym refaktorem M1.
+[MVP] Zgodnie z GDD wystarczą podstawowe wartości zdrowia, zdolności bojowej, ruchu i umiejętności zawodowej; pełny model ośmiu atrybutów jest kierunkiem docelowym, nie obowiązkowym refaktorem M1. Wyjątek logistyczny: rzeczywisty atrybut STR musi być dostępny najpóźniej w M3-04, przed pełnym systemem progresji M4-01. [P] Wartość startowa przeciętnego archetypu: 10. Nie tworzyć osobnej siły dla profesji tragarza.
 
 ### 4.2. Umiejętności
 
@@ -289,9 +299,23 @@ Każda faza: CANCEL / BLOCKED / DEAD -> bezpieczne sprzątanie
 Bezpośredni rozkaz -> DIRECT_ORDER -> COMPLETE -> rozliczenie ładunku -> rutyna
 ```
 
-Tablica prac osady i scheduler (TDD §8) są wspólne dla wszystkich pracowników. Postać nie skanuje samodzielnie całego świata. Przydział uwzględnia zawód, priorytet, dostępność stanowiska, zasobów i trasy. W MVP zachować kolejność wyboru z TDD: starsze zadanie w obrębie priorytetu, potem szacowana odległość i ID. Docelowe preferencje i dopasowanie do biegłości można dodać po testach, bez wprowadzania głodzenia mniej doświadczonych pracowników.
+Tablica prac osady i scheduler (TDD §8) są wspólną infrastrukturą techniczną, ale nie globalną pulą pracowników. Postać nie skanuje samodzielnie całego świata. Przydział uwzględnia zawód, konkretne miejsce pracy, uprawnienie do obsługi zadania, priorytet, dostępność stanowiska, zasobów i trasy. Przewoźnik nie jest automatycznie wysyłany do dowolnego budynku. Reguły kwalifikacji zadań logistycznych określa ECONOMY_DESIGN §6. W MVP zachować kolejność wyboru z TDD: starsze zadanie w obrębie priorytetu, potem szacowana odległość i ID. Docelowe preferencje i dopasowanie do biegłości można dodać po testach, bez wprowadzania głodzenia mniej doświadczonych pracowników.
 
 Przykład: tragarz niosący mąkę otrzymuje rozkaz mobilizacji. Zadanie transportu zostaje bezpiecznie przerwane, rezerwacje zbędne zwolnione, mąka pozostaje w jego ekwipunku do jawnego dostarczenia, zwrotu lub odłożenia. Nie wolno usunąć ładunku ani jednocześnie przypisać go drugiemu tragarzowi. Po zmianie roli postać przestaje zajmować aktywny slot pracy.
+
+### 8.5. Autonomia logistyczna [Z]
+
+| Przydział postaci | Domyślne zachowanie w czasie pracy |
+|---|---|
+| Budowniczy | Jeżeli własna budowa wymaga materiałów i istnieje możliwa dostawa, najpierw transport z magazynu; następnie konstrukcja. |
+| Tragarz magazynowy | Odbiera zgromadzone surowce i produkty z otoczenia do własnego magazynu. |
+| Tragarz warsztatowy / budowlany | Zaopatruje własny warsztat lub plac budowy. |
+| Rzemieślnik bez tragarza | Samodzielnie przynosi wymagane materiały, odkłada w buforze wejścia i wraca do produkcji. |
+| Rzemieślnik z tragarzem | Wykonuje produkcję lub oczekuje na dostawę; zaopatrzenie wykonuje przypisany tragarz. |
+
+Tragarz jest jedną profesją; jego aktualne miejsce pracy determinuje funkcję logistyczną. Budowniczy zachowuje priorytet dostawy także wtedy, gdy budowa ma własnego tragarza. Nie tworzyć nadmiarowych zadań, gdy potrzebne materiały są już objęte rezerwacjami innych dostaw.
+
+Nieobecność tragarza nadal przypisanego do warsztatu nie jest automatycznie równoznaczna z brakiem tragarza. Czasowe przejęcie transportu przez rzemieślnika w takiej sytuacji pozostaje [P] (LOG12). Nadrzędne priorytety decyzji i bezpieczna obsługa posiadanego ładunku pozostają zgodne z §8.2–8.4. Jedna postać nie może naliczać pracy produkcyjnej podczas kursu.
 
 ## 9. Gospodarka mieszkańca
 
@@ -307,7 +331,7 @@ postęp = czas_rzeczywistej_pracy × wydajność_bazowa
         × modyfikator_kondycji × modyfikator_stanowiska
 ```
 
-Brak materiałów, stanowiska, wymaganych narzędzi lub miejsca na wynik oznacza blokadę cyklu zgodnie z recepturą, nie produkcję z niższą wydajnością bez wejścia. Praca jest naliczana tylko w czasie faktycznego wykonywania zadania; droga do pracy i transport pozostają osobnymi czynnościami. Rozwinięty kowal może poprawiać jakość lub tempo wytwarzania, lecz szczegółowy wpływ biegłości na oba parametry jest do balansu.
+Brak materiałów, stanowiska, wymaganych narzędzi lub miejsca na wynik oznacza blokadę cyklu zgodnie z recepturą, nie produkcję z niższą wydajnością bez wejścia. Praca jest naliczana tylko w czasie faktycznego wykonywania zadania; droga do pracy i transport pozostają osobnymi czynnościami. Rozwinięty kowal może poprawiać jakość lub tempo wytwarzania, lecz szczegółowy wpływ biegłości na oba parametry jest do balansu. Tragarz zwiększa rzeczywistą wydajność warsztatu przez przejęcie kursów, a nie przez automatyczny bonus procentowy. Wyższe STR zwiększa wielkość partii surowców zgodnie z §10.1; nie przesądza samo o tempie pracy rzemieślniczej.
 
 ### 9.2. Model centralny i hybrydowy
 
@@ -343,11 +367,38 @@ Status społeczny wpływa na oczekiwania, dostęp do funkcji i obowiązki, nie z
 | Pas, plecak | Sakiewka, nóż, pojemnik | DOC; prosta pojemność ekwipunku MVP |
 | Biżuteria | Amulet, pierścień | DOC |
 
-Broń dwuręczna blokuje drugą rękę. Przedmioty użytkowe są odrębne od stosów transportowanych towarów; jeden przedmiot nie może jednocześnie znajdować się w magazynie i w slocie postaci. Udźwig i pojemność zgodnie z TDD §11; dodatkowe sloty nie znoszą ograniczeń transportu.
+Broń dwuręczna blokuje drugą rękę. Przedmioty użytkowe są odrębne od stosów transportowanych towarów; jeden przedmiot nie może jednocześnie znajdować się w magazynie i w slocie postaci. Pojemność i transakcje zachowują niezmienniki TDD §11, z nowym zatwierdzonym limitem liczby jednostek surowców według §10.1. Dodatkowe sloty nie znoszą ograniczeń transportu.
 
 Docelowe cechy przedmiotu: definicja typu, materiał, jakość, trwałość, masa, wartość i ewentualne cechy indywidualne. [P] Stosy towarów mogą zawierać tylko zgodne jednostki; indywidualne egzemplarze z różną trwałością i jakością potrzebują rozróżnienia danych w przyszłym InventorySystem. Nie nadawać unikalnego ID każdej porcji zboża bez potrzeby. Rozbudowa schematu wymaga walidacji i migracji zapisów.
 
 Wygląd pozostaje zgodny z `ART_DIRECTION.md` §6 i §10: sylwetka i wyposażenie czytelne w izometrii, warstwy sprite'ów zsynchronizowane z animacją, tarcza i broń widoczne wtedy, kiedy są faktycznie używane. Nie duplikować stanu sprzętu w warstwie prezentacji. Pełne kombinacje strojów można realizować etapami, bez konieczności produkcji każdego wariantu dla MVP.
+
+### 10.1. Ładunek i udźwig surowców [Z]
+
+Bazowa liczba jednostek surowca, jakie może jednocześnie przenosić pracownik:
+
+```text
+X = floor(STR / 4)
+```
+
+| STR | Maksymalna liczba jednostek surowca |
+|---:|---:|
+| 1–3 | 0 |
+| 4–7 | 1 |
+| 8–11 | 2 |
+| 12–15 | 3 |
+| 16–19 | 4 |
+| 20 | 5 |
+
+Przeciętna postać z STR 10 przenosi 2 jednostki, wyjątkowo silna z STR 20 przenosi 5. Zasada dotyczy wszystkich pracowników, niezależnie od profesji. Tragarz nie otrzymuje wrodzonego bonusu zawodowego. Pracownik pobiera nie więcej niż jego wolny udźwig, dostępny zapas, niezarezerwowane zapotrzebowanie i wolna pojemność celu. Już posiadany ładunek i rezerwacje miejsca ograniczają kolejne pobrania. Szczegóły obliczeń i transakcji: ECONOMY_DESIGN §5–7.
+
+[OPEN] Minimalny udźwig 1 pozostaje propozycją LOG13; dopóki nie zostanie zatwierdzony, STR 1–3 daje 0 i blokuje kurs z surowcem. Nie wymuszać po cichu `max(1, floor(STR/4))`. Wpływ sprzętu, ran, obciążenia, rozwoju siły i różnych mas przedmiotów jest otwarty. [P] W MVP używać bieżącej zapisanej wartości STR bez dodatkowych modyfikatorów. Jeżeli w przyszłości STR spadnie podczas transportu, nie usuwać towaru; zablokować nowe pobrania i umożliwić bezpieczne rozliczenie posiadanego ładunku.
+
+### 10.2. Rozdzielenie ekwipunków
+
+[P/MVP] Utrzymać logiczne rozróżnienie `CargoInventory` (transport), `PersonalInventory` (przedmioty użytkowe i osobiste) oraz `Equipment` (założony sprzęt). Własność prywatna i rozbudowana masa osobistego ekwipunku pozostają docelowe. Rozdzielenie może zostać zrealizowane w istniejącym InventorySystem; nie wymaga odrębnych właścicieli stanu ani dublowania stosów. Liczbowego limitu surowców nie traktować jako limitu liczby slotów sprzętu.
+
+W czasie pobrania towar zmienia fizyczną lokalizację ze źródła na ekwipunek transportowy, a następnie na docelowy bufor. Zmiana zawodu, przerwanie dostawy, mobilizacja i śmierć nie mogą usunąć ładunku bez jawnego rozliczenia. Założenie wyposażenia nie tworzy kopii przedmiotu. Wzór STR/4 nie przesądza o przyszłej masie broni, pancerzy, bagażu, wozów ani zwierząt jucznych.
 
 ## 11. Zdrowie, rany, leczenie i śmierć
 
@@ -459,6 +510,8 @@ CharacterState
   profession_id, previous_profession_id, assignment
   skills, needs, inventory_id, equipment
   order_queue, active_job_id, squad_id
+  -- minimalne rozszerzenia logistyczne najpóźniej M3-04 --
+  strength, cargo_inventory_id
   -- rozszerzenia według zakresu --
   culture_id, birth_tick, birthplace_id, household_id
   attributes, level, general_xp, skill_progress
@@ -469,7 +522,7 @@ CharacterState
   personal_wallet, party_id, narrative_ref
 ```
 
-`equipment` zachowuje kontrakt danych TDD, a mutacje wykonuje InventorySystem. Złożone relacje, prawa własności, gospodarstwa i wydarzenia historyczne mogą mieć osobne rejestry. Nie kopiować jednego ID zdarzenia lub towaru do kilku niezależnie edytowalnych struktur. Definicje contentu w `.tres` pozostają niezmienne w runtime. Docelowe `SkillDef`, `TraitDef` i definicje statusów to propozycje do wdrożenia wtedy, gdy są potrzebne, zgodnie z rejestrem contentu TDD §5.1.
+`strength` i `cargo_inventory_id` są proponowanymi nazwami pól, a nie wymogiem odrębnych klas. STR ma być jednym źródłem prawdy; po dodaniu `attributes` nie przechowywać drugiej niezależnej wartości siły. Limit transportu obliczać z STR, nie zapisywać jako osobnej modyfikowalnej statystyki. Przydział musi określać miejsce i funkcję pracy. `equipment` zachowuje kontrakt danych TDD, a mutacje wykonuje InventorySystem. Złożone relacje, prawa własności, gospodarstwa i wydarzenia historyczne mogą mieć osobne rejestry. Nie kopiować jednego ID zdarzenia lub towaru do kilku niezależnie edytowalnych struktur. Definicje contentu w `.tres` pozostają niezmienne w runtime. Docelowe `SkillDef`, `TraitDef` i definicje statusów to propozycje do wdrożenia wtedy, gdy są potrzebne, zgodnie z rejestrem contentu TDD §5.1.
 
 ### 15.3. Niezmienniki
 
@@ -505,10 +558,11 @@ Nie wprowadza się nowych zadań ani nie zmienia statusów w ROADMAP. Poniższe 
 |---|---|
 | M1 | Minimalny `CharacterState`, wspólna tożsamość, ruch, selekcja, rozkazy, nawigacja |
 | M2 | Oddział, podstawowe wyposażenie, wymagania szyku |
-| M3-03 | Profesje, przydziały, scheduler i FSM |
-| M3-04 | Przenoszenie zasobów, bezpieczne przerwanie zajęcia |
+| M3-03 | Profesje, lokalne przydziały, scheduler i FSM; przygotowanie STR dla transportu |
+| M3-04 | Udźwig STR/4, przenoszenie zasobów, ograniczenie przydziałem miejsca pracy, bezpieczne przerwanie zajęcia |
+| M3-05–08 | Samodzielne dostawy budowniczych i rzemieślników; tragarze przypisani do miejsca pracy |
 | M3-10 | Głód, konsumpcja, podstawowy odpoczynek i chata bez pełnego systemu snu i mieszkalnictwa |
-| M4-01 | Podstawowe atrybuty, zdrowie, doświadczenie, wspólny model drużyny i NPC |
+| M4-01 | Rozszerzenie istniejącego STR o pozostałe podstawowe atrybuty według zakresu, zdrowie, doświadczenie, wspólny model drużyny i NPC |
 | M4-04 | Mobilizacja, demobilizacja i zachowanie przydziału |
 | M4-05–06 | Walka, morale, śmierć, sprzęt i skutki gospodarcze |
 | M4-07–08 | UI postaci i zintegrowane testy |
@@ -544,6 +598,11 @@ Poniższe kryteria uzupełniają istniejące A01–A15, nie zastępują ich ani 
 | CHR-T17 | DOC | NPC po ponownym wejściu do regionu zachowuje tożsamość, stan, upływ czasu i majątek. |
 | CHR-T18 | DOC | Towarzysz rekrutowany spośród cywilów przestaje pracować podczas wyprawy i po powrocie zachowuje rozwój. |
 | CHR-T19 | DOC | Cechy, relacje i lojalność wpływają na zachowanie bez losowego anulowania poprawnych rozkazów w normalnych warunkach. |
+| CHR-T20 | M3 | STR 10 daje udźwig 2, STR 20 daje 5; wszystkie profesje używają tej samej reguły, STR 1–3 nie rozpoczyna dodatniej dostawy. |
+| CHR-T21 | M3 | Tragarz dostarcza wyłącznie w ramach przypisanego miejsca pracy; budowniczy priorytetowo dostarcza na własną budowę. |
+| CHR-T22 | M3 | Rzemieślnik bez tragarza fizycznie przynosi materiały i nie nalicza produkcji podczas transportu. |
+
+Testy szczegółowe rezerwacji i przepływu zasobów: ECO-T01–ECO-T14 w ECONOMY_DESIGN. Powyższe rozszerzenia nie oznaczają zaliczenia testów ani zmiany statusów ROADMAP.
 
 ## 19. Otwarte kwestie i synchronizacja dokumentacji
 
@@ -552,6 +611,7 @@ Poniższe kryteria uzupełniają istniejące A01–A15, nie zastępują ich ani 
 | Czas i demografia | Kalendarz, długość roku, upływ lat oraz tempo narodzin i starzenia |
 | Progresja | Krzywe XP, tempo rozwoju, talenty i wzrost atrybutów |
 | Ekonomia | Wynagrodzenia, ceny, podatki, uprawnienia, zasady własności i spadków |
+| Logistyka | Minimalny udźwig, wpływ wyposażenia i ran na STR/ładunek, czasowe zastępstwo tragarza, zasięg magazynów; pełny rejestr LOG w ECONOMY_DESIGN §15 |
 | Społeczeństwo | Konkretne statusy, hierarchie obu kultur, małżeństwo i gospodarstwa |
 | Autonomia | Progi potrzeb, odmowy, lojalności, emigracji i reakcji awaryjnych |
 | Zdrowie | Szczegóły ran, chorób, regeneracji i kosztów medycyny |
@@ -564,14 +624,16 @@ Istotne doprecyzowania względem plików v0.1:
 - `GDD.md` §19 pozostawia protagonistę, skalę populacji, trwałość śmierci i pozyskiwanie mieszkańców jako kwestie otwarte. CH01, CH06, CH11 i CH16 zamykają decyzje dotyczące kierunku, ale nie szczegóły tempa i warunków porażki.
 - `TDD.md` §8 i ROADMAP M3-10 różnią się poziomem opisu odpoczynku i chaty: zachować zakres M3-10, nie wdrażać pełnego cyklu snu i mieszkalnictwa.
 - TDD §4.1 pozostawia czas do walidacji. Pełna demografia wymaga rozwiązania problemu kalendarza z §7.2 niniejszego dokumentu.
-- `AGENTS.md` powinien wskazywać `CHARACTER_DESIGN.md` jako dodatkową specyfikację domenową, a `ROADMAP.md` może odsyłać do niej w M1–M4 i M7. Aktualizacje tych plików nie są częścią niniejszego dokumentu.
+- GDD §8.3 i TDD §8, §10–11 wymagają synchronizacji lokalnych przydziałów oraz udźwigu STR/4; należy zachować fizyczne rezerwacje i wspólną tablicę zadań, lecz nie dobierać dowolnego wolnego tragarza. STR jest potrzebne już w M3-04. Szczegóły w ECONOMY_DESIGN §16.
+- `AGENTS.md` powinien wskazywać `CHARACTER_DESIGN.md` i `ECONOMY_DESIGN.md` jako dodatkowe specyfikacje domenowe, a `ROADMAP.md` może odsyłać do nich w M1–M4 i M7. Aktualizacje tych plików nie są częścią niniejszego dokumentu.
 
 ## 20. Instrukcja dla Codex
 
-Przed zadaniem dotyczącym postaci przeczytaj właściwe sekcje GDD, TDD, AGENTS, ROADMAP i niniejszego dokumentu. Implementuj wyłącznie funkcje należące do bieżącego zadania. Zachowuj jeden model postaci i istniejące kontrakty dotyczące identyfikatorów, własności stanu, rezerwacji, czasu oraz zapisu. Nie wdrażaj rozbudowanych rodzin, prywatnej gospodarki, cech charakteru i ran jako warunku rozpoczęcia MVP. Nie twórz pustych systemów ani nie zmieniaj działających modułów tylko po to, by od razu odwzorować docelowy schemat. Zgłaszaj konflikty dokumentacji i wyniki testów zgodnie z AGENTS.md.
+Przed zadaniem dotyczącym postaci przeczytaj właściwe sekcje GDD, TDD, AGENTS, ROADMAP i niniejszego dokumentu. Przy logistyce i ekwipunku obowiązkowo przeczytaj ECONOMY_DESIGN §2–7, §14–16. Implementuj wyłącznie funkcje należące do bieżącego zadania. Zachowuj jeden model postaci i istniejące kontrakty dotyczące identyfikatorów, własności stanu, rezerwacji, czasu oraz zapisu. Nie wdrażaj rozbudowanych rodzin, prywatnej gospodarki, cech charakteru i ran jako warunku rozpoczęcia MVP. Nie twórz pustych systemów ani nie zmieniaj działających modułów tylko po to, by od razu odwzorować docelowy schemat. Zgłaszaj konflikty dokumentacji i wyniki testów zgodnie z AGENTS.md.
 
 ## 21. Historia dokumentu
 
 | Wersja | Data | Zmiana |
 |---|---|---|
 | 0.1 | 2026-12-13 | Zapis zatwierdzonego modelu CH01–CH18, specyfikacja postaci, rozdzielenie MVP i zakresu docelowego, kontrakty i kryteria testów. |
+| 0.2 | 2026-12-13 | Zatwierdzone zasady lokalnego przydziału tragarzy i samodzielnego zaopatrzenia pracowników, udźwig STR/4, logiczny ekwipunek transportowy, powiązanie z ECONOMY_DESIGN i testy CHR-T20–22. |

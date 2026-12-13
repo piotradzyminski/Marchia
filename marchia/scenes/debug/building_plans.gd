@@ -1,0 +1,279 @@
+extends Node2D
+
+const Session := preload("res://scripts/core/game_session.gd")
+const Buildings := preload("res://scripts/buildings/building_system.gd")
+const GREEN := Color("71e4ad")
+const RED := Color("ff846a")
+const GOLD := Color("f6ce80")
+const BLUE := Color("85caff")
+const INK := Color("16232e")
+
+@onready var session: Session = $"../../GameSession"
+@onready var camera: Camera3D = $"../../CameraRig/Camera3D"
+var kind := &"hut"
+var turns := 0
+var active := true
+var cell := Vector2i(16, 16)
+var plan: Buildings.Preview
+var _tracking := false
+var _dirty := true
+var _pending: Dictionary[int, Buildings.Preview] = {}
+var _notice := ""
+var _last_tick := -1
+var _check_sequence := 0
+var _check_destination := 0
+var _check_job := 0
+var _check_message := ""
+var _carrier := 0
+
+
+func _ready() -> void:
+	var path := session.get_parent().scene_file_path
+	if path != "res://scenes/debug/building_plans.tscn" and not (
+			path == "res://scenes/main/main.tscn" and OS.has_feature("editor")):
+		hide()
+		process_mode = Node.PROCESS_MODE_DISABLED
+		return
+	session.world_reset.connect(_reset)
+	_reset()
+
+
+func _reset() -> void:
+	active = session.world.warehouse_id != 0
+	$Legend.visible = active
+	plan = null
+	queue_redraw()
+	session.runner.command_processed.connect(_processed)
+	_pending.clear()
+	_check_sequence = 0
+	_check_job = 0
+	_carrier = 0
+	_check_message = ""
+	_notice = ""
+	_dirty = true
+
+
+func _processed(sequence: int, result: StringName) -> void:
+	if sequence == _check_sequence:
+		_check_sequence = 0
+		var job := session.runner.jobs.at_station(&"site_check", _check_destination)
+		if result == &"accepted" and job != null:
+			_check_job = job.id
+			_check_message = ""
+		else:
+			_check_message = tr("Nie można przydzielić pracy")
+	if _pending.erase(sequence):
+		_notice = tr("Plan przyjęty") if result == &"accepted" else _reason(result)
+		_dirty = true
+
+
+func _request_check() -> void:
+	var world := session.world
+	if _check_sequence != 0:
+		return
+	var ids: Array[int] = $"../Selection".selected_ids()
+	if ids.is_empty():
+		ids = world.character_ids()
+	if ids.is_empty() or world.buildings.is_empty():
+		_check_message = tr("Najpierw postaw plan i wybierz postać")
+		return
+	_check_destination = world.buildings.keys().back()
+	_check_sequence = world.next_sequence
+	var result := session.runner.submit_assignment(ids[0], &"builder", _check_destination, true)
+	if result != &"accepted":
+		_check_sequence = 0
+		_check_message = tr("Nie można przydzielić pracy")
+	else:
+		_check_message = tr("Przydział w kolejce")
+
+
+func _unhandled_input(event: InputEvent) -> void:
+	if event is InputEventKey and event.pressed and not event.echo:
+		match event.keycode:
+			KEY_T:
+				if not OS.has_feature("editor") or session.world.warehouse_id == 0:
+					return
+				var selected: Array[int] = $"../Selection".selected_ids()
+				if selected.is_empty():
+					selected = session.world.character_ids()
+				if not selected.is_empty():
+					_carrier = selected[0]
+					var target := session.world.warehouse_id
+					if not event.shift_pressed and not session.world.buildings.is_empty():
+						target = session.world.buildings.keys().back()
+					session.runner.submit_assignment(_carrier, &"carrier", target)
+			KEY_J:
+				if not OS.has_feature("editor") or session.world.warehouse_id == 0:
+					return
+				_request_check()
+			KEY_F6, KEY_B:
+				if not active and not session.enable_building_test():
+					return
+				active = event.keycode == KEY_F6 or not active
+			KEY_ESCAPE:
+				if not active:
+					return
+				active = false
+			KEY_TAB:
+				if not active:
+					return
+				kind = &"warehouse" if kind == &"hut" else &"hut"
+			KEY_R:
+				if not active:
+					return
+				turns = (turns + 1) % 4
+			_:
+				return
+		_notice = ""
+		$Legend.visible = active
+		_dirty = true
+	elif active and event is InputEventMouseMotion:
+		_tracking = true
+		return
+	elif active and event is InputEventMouseButton and event.button_index == MOUSE_BUTTON_LEFT:
+		if event.pressed:
+			_pick(event.position)
+			var sequence := session.world.next_sequence
+			var result := session.runner.submit_plan(kind, cell, turns)
+			if result == &"accepted":
+				_pending[sequence] = session.buildings.preview(kind, cell, turns)
+				_notice = tr("Plan w kolejce")
+			else:
+				_notice = _reason(result)
+	else:
+		return
+	get_viewport().set_input_as_handled()
+
+
+func _pick(screen: Vector2) -> void:
+	var hit: Variant = Plane(Vector3.UP).intersects_ray(camera.project_ray_origin(screen), camera.project_ray_normal(screen))
+	if hit == null:
+		return
+	var next := session.navigation.world_to_cell(Vector2(hit.x, hit.z))
+	if cell != next:
+		cell = next
+		_dirty = true
+		_notice = ""
+
+
+func _process(_delta: float) -> void:
+	if active:
+		if _tracking:
+			_pick(get_viewport().get_mouse_position())
+		if _dirty or session.world.tick - _last_tick >= 6:
+			plan = session.buildings.preview(kind, cell, turns)
+			_last_tick = session.world.tick
+			_dirty = false
+	queue_redraw()
+
+
+func _reason(code: StringName) -> String:
+	match code:
+		&"accepted": return tr("Można zaplanować")
+		&"outside_map": return tr("Poza granicą mapy")
+		&"occupied": return tr("Teren zajęty")
+		&"character_present": return tr("Na terenie stoi postać")
+		&"invalid_entrance": return tr("Wejście zablokowane")
+		&"disconnected": return tr("Brak drogi do magazynu")
+		&"slope": return tr("Nierówny teren")
+		_: return tr("Nie można zatwierdzić planu")
+
+
+func _screen(point: Vector2) -> Vector2:
+	return camera.unproject_position(Vector3(point.x, 0.06, point.y))
+
+
+func _tile(tile: Vector2i, color: Color) -> void:
+	var center := session.navigation.cell_to_world(tile)
+	var polygon := PackedVector2Array()
+	for offset: Vector2 in [Vector2(-1, -1), Vector2(1, -1), Vector2(1, 1), Vector2(-1, 1)]:
+		polygon.append(_screen(center + offset * 0.48))
+	draw_colored_polygon(polygon, Color(color, 0.52))
+	polygon.append(polygon[0])
+	draw_polyline(polygon, color, 1.5)
+
+
+func _label(point: Vector2, text: String, color: Color) -> void:
+	draw_string_outline(ThemeDB.fallback_font, point, text, HORIZONTAL_ALIGNMENT_LEFT, -1, 16, 4, INK)
+	draw_string(ThemeDB.fallback_font, point, text, HORIZONTAL_ALIGNMENT_LEFT, -1, 16, color)
+
+
+func _transport_status() -> String:
+	var world := session.world
+	var unit := world.character(_carrier)
+	if unit == null:
+		return tr("T   Ostatni plan · Shift+T   Magazyn")
+	if not unit.alive:
+		return tr("Tragarz zginął · ładunek w punkcie odzysku")
+	var id := unit.recovery_job_id if unit.recovery_job_id else unit.active_job_id
+	var job: Session.State.JobState = world.jobs.get(id)
+	if job != null and job.kind == &"delivery":
+		var stages := {&"to_source": tr("Do magazynu"), &"to_destination": tr("Na plac"),
+			&"returning": tr("Zwrot"), &"recovery": tr("Ładunek czeka na zwrot")}
+		if job.destination_id == world.warehouse_id:
+			stages[&"to_source"] = tr("Po odbiór")
+			stages[&"to_destination"] = tr("Do magazynu")
+		var label: String = stages.get(job.phase, tr("Oczekiwanie"))
+		if job.failure_reason == &"return_full":
+			label = tr("Brak miejsca na zwrot")
+		return tr("STR %d · %s · Deski: %d") % [unit.strength, label, job.amount if job.loaded else 0]
+	if unit.profession_id != &"carrier":
+		return tr("T   Ostatni plan · Shift+T   Magazyn")
+	if unit.idle_reason == &"insufficient_carry_capacity":
+		return tr("Brak wolnego udźwigu")
+	if unit.idle_reason == &"carrier_full":
+		return tr("Plecak pełny")
+	if unit.assignment == world.warehouse_id:
+		return tr("Magazyn · STR %d · oczekiwanie na odbiór") % unit.strength
+	return tr("Plac %d · STR %d · oczekiwanie") % [unit.assignment, unit.strength]
+
+
+func _draw() -> void:
+	var world := session.world
+	if world.warehouse_id == 0:
+		_label(Vector2(22, 32), tr("B / F6   Test budowy"), GOLD)
+		return
+	var text := _check_message
+	var job: Session.State.JobState = world.jobs.get(_check_job)
+	if text.is_empty() and job != null:
+		var phases := {&"pending": tr("Oczekiwanie"), &"moving": tr("Dojście"),
+			&"working": tr("Praca"), &"complete": tr("Gotowe"), &"blocked": tr("Brak drogi"),
+			&"cancelled": tr("Anulowano")}
+		text = tr("Kontrola placu · %s · %d%%") % [phases[job.phase], roundi(100.0 * job.progress / job.duration_ticks)]
+	if text.is_empty():
+		text = tr("J   Wyślij pracownika do ostatniego planu")
+	_label(Vector2(590, 34), text, GOLD)
+	_label(Vector2(590, 64), _transport_status(), BLUE)
+	_tile(world.warehouse_access, GOLD)
+	var depot := _screen(session.navigation.cell_to_world(world.warehouse_access))
+	var store := world.inventory(world.warehouse_id)
+	if store != null:
+		_label(depot + Vector2(-54, 29), tr("Magazyn · %d") % store.stacks.get(&"plank", 0), GOLD)
+	for building in world.buildings.values():
+		for tile in building.cells:
+			_tile(tile, BLUE)
+		for door in building.entrances:
+			_tile(door, GOLD)
+		var buffer := world.inventory(building.input_inventory_id)
+		if buffer != null:
+			var point := _screen(session.navigation.cell_to_world(building.cell))
+			var definition: Buildings.Definition = Buildings.DEFINITIONS[building.def_id]
+			_label(point + Vector2(-35, -16), tr("Deski %d/%d") % [buffer.stacks.get(&"plank", 0), definition.construction_cost[&"plank"]], BLUE)
+	for queued in _pending.values():
+		for tile in queued.cells:
+			_tile(tile, Color("d0abff"))
+	if not active or plan == null:
+		_label(Vector2(22, 32), tr("B / F6   Planowanie budowy"), GOLD)
+		return
+	var color := GREEN if plan.result == &"accepted" else RED
+	for tile in plan.cells:
+		_tile(tile, color)
+	for door in plan.entrances:
+		_tile(door, GOLD)
+	var definition: Buildings.Definition = Buildings.DEFINITIONS[kind]
+	var cost := definition.construction_cost[&"plank"]
+	draw_rect($Legend.get_rect(), Color("16232ef5"))
+	_label(Vector2(26, 38), tr("%s   ·   Deski: %d   ·   Plany: %d") % [tr(definition.name_key), cost, world.buildings.size()], GOLD)
+	_label(Vector2(26, 65), tr("Tab  Zmień     R  Obróć     LPM  Zatwierdź     Esc  Wyjdź"), Color.WHITE)
+	_label(Vector2(26, 91), _notice if _notice != "" else _reason(plan.result), BLUE if _notice != "" else color)
+	_label(Vector2(312, 91), tr("Żółte pole oznacza wejście"), GOLD)

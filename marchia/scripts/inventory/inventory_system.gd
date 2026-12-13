@@ -6,10 +6,23 @@ signal equipment_changed(character_id: int)
 const State := preload("res://scripts/core/world_state.gd")
 const Item := preload("res://scripts/content/item_def.gd")
 const ITEMS := [
+	preload("res://resources/items/plank.tres"),
 	preload("res://resources/items/shield.tres"),
 	preload("res://resources/items/spear.tres"),
 	preload("res://resources/items/long_spear.tres"),
 ]
+const SOURCES := [&"production", &"import", &"reward", &"extraction"]
+const SINKS := [&"recipe", &"consumption", &"export", &"destruction", &"construction"]
+
+class Entry:
+	var inventory_id: int
+	var item_id: StringName
+	var amount: int
+
+	func _init(store: int, item: StringName, quantity: int) -> void:
+		inventory_id = store
+		item_id = item
+		amount = quantity
 
 var _world: State
 var _items: Dictionary[StringName, Item] = {}
@@ -50,12 +63,17 @@ func initialize_backpack(character_id: int, capacity: int, stock: Dictionary[Str
 	if pack == null:
 		return &"id_exhausted"
 	pack.stacks.assign(stock)
+	pack.used_capacity = capacity - remaining
+	for id in stock:
+		_record(id, stock[id], &"initial")
 	return &"accepted"
 
 
 func get_available(inventory_id: int, item_id: StringName) -> int:
 	var pack := _world.inventory(inventory_id)
-	return pack.stacks.get(item_id, 0) if pack != null else 0
+	if pack == null:
+		return 0
+	return pack.stacks.get(item_id, 0) - pack.reserved_out.get(item_id, 0)
 
 
 func equipped(character_id: int, slot: StringName) -> StringName:
@@ -83,7 +101,7 @@ func equip(character_id: int, source_inventory_id: int, item_id: StringName, slo
 	var item: Item = _items.get(item_id)
 	if item == null:
 		return &"unknown_item"
-	if slot != item.equipment_slot:
+	if item.category != &"equipment" or slot != item.equipment_slot:
 		return &"invalid_slot"
 	if unit.equipment.has(slot):
 		return &"slot_occupied"
@@ -92,14 +110,9 @@ func equip(character_id: int, source_inventory_id: int, item_id: StringName, slo
 		return &"hand_conflict"
 	if slot == &"off_hand" and main != null and main.two_handed:
 		return &"hand_conflict"
-	var count := get_available(source_inventory_id, item_id)
-	if count < 1:
+	if get_available(source_inventory_id, item_id) < 1:
 		return &"insufficient_stock"
-
-	if count == 1:
-		pack.stacks.erase(item_id)
-	else:
-		pack.stacks[item_id] = count - 1
+	_adjust(pack.stacks, item_id, -1)
 	unit.equipment[slot] = item_id
 	equipment_changed.emit(character_id)
 	return &"accepted"
@@ -117,11 +130,312 @@ func unequip(character_id: int, slot: StringName) -> StringName:
 	if pack == null or pack.owner_id != character_id:
 		return &"invalid_source"
 	var item_id := unit.equipment[slot]
-	var count := get_available(pack.id, item_id)
-	if count >= _items[item_id].stack_limit:
+	if pack.stacks.get(item_id, 0) + pack.reserved_in.get(item_id, 0) >= _items[item_id].stack_limit:
 		return &"stack_full"
 
 	unit.equipment.erase(slot)
-	pack.stacks[item_id] = count + 1
+	_adjust(pack.stacks, item_id, 1)
 	equipment_changed.emit(character_id)
 	return &"accepted"
+
+
+func material_capacity(cost: Dictionary[StringName, int]) -> int:
+	var total := 0
+	for id in cost:
+		var item: Item = _items.get(id)
+		if item == null or item.category != &"material" or cost[id] <= 0 or cost[id] > item.stack_limit:
+			return 0
+		@warning_ignore("integer_division")
+		if cost[id] > (9223372036854775807 - total) / item.weight_units:
+			return 0
+		total += cost[id] * item.weight_units
+	return total
+
+
+func create_storage(capacity: int, categories: Array[StringName] = [], owner_id: int = 0) -> int:
+	if capacity <= 0:
+		return 0
+	for category in categories:
+		if not _items.values().any(func(item: Item) -> bool: return item.category == category):
+			return 0
+	var store := _world._create_inventory(capacity)
+	if store == null:
+		return 0
+	store.allowed_categories = categories.duplicate()
+	if owner_id != 0:
+		store.owner_id = owner_id
+	return store.id
+
+
+func _adjust(counts: Dictionary[StringName, int], item_id: StringName, delta: int) -> void:
+	var total: int = counts.get(item_id, 0) + delta
+	if total == 0:
+		counts.erase(item_id)
+	else:
+		counts[item_id] = total
+
+
+func _record(item_id: StringName, delta: int, reason: StringName) -> void:
+	var totals: Dictionary = _world.stock_ledger.get_or_add(item_id, {})
+	totals[reason] = totals.get(reason, 0) + delta
+
+
+func ledger_balance(item_id: StringName) -> int:
+	var total := 0
+	for value: int in _world.stock_ledger.get(item_id, {}).values():
+		total += value
+	return total
+
+
+func _space(store: State.InventoryState, item: Item, quantity: int, extra_load: int = 0) -> StringName:
+	if not store.allowed_categories.is_empty() and not store.allowed_categories.has(item.category):
+		return &"category_denied"
+	var occupied: int = store.stacks.get(item.id, 0) + store.reserved_in.get(item.id, 0)
+	if quantity > item.stack_limit - occupied:
+		return &"stack_full"
+	var free := store.capacity - store.used_capacity - store.reserved_in_capacity - extra_load
+	if free < 0:
+		return &"insufficient_capacity"
+	@warning_ignore("integer_division")
+	if quantity > free / item.weight_units:
+		return &"insufficient_capacity"
+	return &"accepted"
+
+
+func _change_stock(store: State.InventoryState, item: Item, delta: int) -> void:
+	_adjust(store.stacks, item.id, delta)
+	store.used_capacity += delta * item.weight_units
+
+
+func add_stock(inventory_id: int, item_id: StringName, quantity: int, reason: StringName) -> StringName:
+	if reason not in SOURCES:
+		return &"invalid_reason"
+	return _external_change(inventory_id, item_id, quantity, reason, true)
+
+
+func consume(inventory_id: int, item_id: StringName, quantity: int, reason: StringName) -> StringName:
+	if reason not in SINKS:
+		return &"invalid_reason"
+	return _external_change(inventory_id, item_id, quantity, reason, false)
+
+
+func _external_change(inventory_id: int, item_id: StringName, quantity: int,
+		reason: StringName, incoming: bool) -> StringName:
+	var store := _world.inventory(inventory_id)
+	if store == null:
+		return &"invalid_inventory"
+	var item: Item = _items.get(item_id)
+	if item == null:
+		return &"unknown_item"
+	if quantity <= 0:
+		return &"invalid_quantity"
+	if incoming:
+		var result := _space(store, item, quantity)
+		if result != &"accepted":
+			return result
+	elif quantity > get_available(inventory_id, item_id):
+		return &"insufficient_stock"
+	var delta := quantity if incoming else -quantity
+	_change_stock(store, item, delta)
+	_record(item_id, delta, reason)
+	return &"accepted"
+
+
+# One active bundle per job. Repeated lines for the same store and item are merged.
+func reserve_bundle(job_id: int, outbound: Array[Entry], inbound: Array[Entry]) -> StringName:
+	if job_id <= 0 or (outbound.is_empty() and inbound.is_empty()):
+		return &"invalid_reservation"
+	if _world.reservations.has(job_id):
+		return &"already_reserved"
+	var bundle := State.ReservationBundle.new()
+	var result := _stage(bundle, job_id, outbound, false)
+	if result != &"accepted":
+		return result
+	result = _stage(bundle, job_id, inbound, true)
+	if result != &"accepted":
+		return result
+	for entry in bundle.entries:
+		entry.id = _world._allocate_id()
+		if entry.id == 0:
+			return &"id_exhausted"
+	for entry in bundle.entries:
+		_apply_reservation(entry, 1)
+	_world.reservations[job_id] = bundle
+	return &"accepted"
+
+
+func _stage(bundle: State.ReservationBundle, job_id: int, lines: Array[Entry], inbound: bool) -> StringName:
+	var grouped: Dictionary[int, Dictionary] = {}
+	for line in lines:
+		if line == null or _world.inventory(line.inventory_id) == null:
+			return &"invalid_inventory"
+		var item: Item = _items.get(line.item_id)
+		if item == null:
+			return &"unknown_item"
+		var amounts: Dictionary = grouped.get_or_add(line.inventory_id, {})
+		var previous: int = amounts.get(item.id, 0)
+		if line.amount <= 0 or line.amount > item.stack_limit - previous:
+			return &"invalid_quantity"
+		amounts[item.id] = previous + line.amount
+	for store_id in grouped:
+		var store := _world.inventory(store_id)
+		var extra_load := 0
+		for item_id: StringName in grouped[store_id]:
+			var amount: int = grouped[store_id][item_id]
+			var item := _items[item_id]
+			if inbound:
+				var result := _space(store, item, amount, extra_load)
+				if result != &"accepted":
+					return result
+				extra_load += amount * item.weight_units
+			elif amount > get_available(store_id, item_id):
+				return &"insufficient_stock"
+			var entry := State.ReservationState.new()
+			entry.job_id = job_id
+			entry.inventory_id = store_id
+			entry.inbound = inbound
+			entry.item_id = item_id
+			entry.amount = amount
+			entry.capacity_units = amount * item.weight_units
+			entry.created_tick = _world.tick
+			bundle.entries.append(entry)
+	return &"accepted"
+
+
+func _apply_reservation(entry: State.ReservationState, signum: int) -> void:
+	var store := _world.inventory(entry.inventory_id)
+	if store == null and signum < 0:
+		return
+	if entry.inbound:
+		_adjust(store.reserved_in, entry.item_id, signum * entry.amount)
+		store.reserved_in_capacity += signum * entry.capacity_units
+	else:
+		_adjust(store.reserved_out, entry.item_id, signum * entry.amount)
+
+
+func release_reservations(job_id: int) -> StringName:
+	var bundle: State.ReservationBundle = _world.reservations.get(job_id)
+	if bundle == null:
+		return &"invalid_reservation"
+	for entry in bundle.entries:
+		_apply_reservation(entry, -1)
+	_world.reservations.erase(job_id)
+	return &"accepted"
+
+
+# Consume exactly one outgoing and one incoming line. Other lines remain reserved.
+func transfer_reserved(source_id: int, destination_id: int, item_id: StringName,
+		quantity: int, job_id: int, lock_cargo := false) -> StringName:
+	var source := _world.inventory(source_id)
+	var destination := _world.inventory(destination_id)
+	if source == null or destination == null or source == destination:
+		return &"invalid_inventory"
+	if quantity <= 0:
+		return &"invalid_quantity"
+	var bundle: State.ReservationBundle = _world.reservations.get(job_id)
+	if bundle == null:
+		return &"invalid_reservation"
+	var outgoing: State.ReservationState
+	var incoming: State.ReservationState
+	for entry in bundle.entries:
+		if entry.job_id != job_id or entry.item_id != item_id or entry.amount != quantity:
+			continue
+		if entry.inbound and entry.inventory_id == destination_id:
+			incoming = entry
+		if not entry.inbound and entry.inventory_id == source_id:
+			outgoing = entry
+	if incoming == null or outgoing == null:
+		return &"reservation_mismatch"
+	var item := _items[item_id]
+	# Check the current limits with this delivery already included in reserved_in.
+	var result := _space(destination, item, 0)
+	if result != &"accepted":
+		return result
+	if source.reserved_out.get(item_id, 0) < quantity or get_available(source_id, item_id) < 0:
+		return &"insufficient_stock"
+	if destination.reserved_in.get(item_id, 0) < quantity or destination.reserved_in_capacity < incoming.capacity_units:
+		return &"reservation_mismatch"
+	_apply_reservation(outgoing, -1)
+	_apply_reservation(incoming, -1)
+	_change_stock(source, item, -quantity)
+	_change_stock(destination, item, quantity)
+	bundle.entries.erase(outgoing)
+	if lock_cargo:
+		incoming.inbound = false
+		_apply_reservation(incoming, 1)
+	else:
+		bundle.entries.erase(incoming)
+	if bundle.entries.is_empty():
+		_world.reservations.erase(job_id)
+	return &"accepted"
+
+
+func is_material(item_id: StringName) -> bool:
+	return _items.has(item_id) and _items[item_id].category == &"material"
+
+
+func material_load(inventory_id: int) -> int:
+	var store := _world.inventory(inventory_id)
+	if store == null:
+		return 0
+	var total := 0
+	for item in store.stacks:
+		if _items[item].category == &"material":
+			total += store.stacks[item]
+	for item in store.reserved_in:
+		if _items[item].category == &"material":
+			total += store.reserved_in[item]
+	return total
+
+
+func space_for(id: int, item_id: StringName) -> int:
+	var store := _world.inventory(id)
+	var item: Item = _items.get(item_id)
+	if store == null or item == null or _space(store, item, 1) != &"accepted":
+		return 0
+	var free := store.capacity - store.used_capacity - store.reserved_in_capacity
+	var occupied: int = store.stacks.get(item_id, 0) + store.reserved_in.get(item_id, 0)
+	@warning_ignore("integer_division")
+	return mini(item.stack_limit - occupied, free / item.weight_units)
+
+
+# Keep the outgoing lock on the backpack, but release the abandoned destination.
+func release_inbound(job_id: int) -> void:
+	var bundle := _world.reservations[job_id]
+	for entry in bundle.entries.duplicate():
+		if entry.inbound:
+			_apply_reservation(entry, -1)
+			bundle.entries.erase(entry)
+
+
+func reserve_return(job_id: int, destination: int) -> StringName:
+	var bundle: State.ReservationBundle = _world.reservations.get(job_id)
+	if bundle == null or bundle.entries.size() != 1 or bundle.entries[0].inbound:
+		return &"invalid_reservation"
+	var cargo := bundle.entries[0]
+	if cargo.inventory_id == destination:
+		return &"invalid_inventory"
+	var staged := State.ReservationBundle.new()
+	var result := _stage(staged, job_id, [Entry.new(destination, cargo.item_id, cargo.amount)], true)
+	if result != &"accepted":
+		return result
+	var entry := staged.entries[0]
+	entry.id = _world._allocate_id()
+	if entry.id == 0:
+		return &"id_exhausted"
+	bundle.entries.append(entry)
+	_apply_reservation(entry, 1)
+	return &"accepted"
+
+
+func drop_backpack(unit: State.CharacterState) -> void:
+	var pack := _world.inventory(unit.inventory_id)
+	if unit.alive or pack == null:
+		return
+	for item_id: StringName in unit.equipment.values():
+		_adjust(pack.stacks, item_id, 1)
+	unit.equipment.clear()
+	unit.inventory_id = 0
+	pack.owner_id = pack.id
+	_world.recovery_points[pack.id] = unit.position_xz
+	equipment_changed.emit(unit.id)

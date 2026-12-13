@@ -59,7 +59,8 @@ func path_for(id: int) -> Nav.Request:
 func begin(unit: State.CharacterState) -> void:
 	var trip := Travel.new()
 	var goal := unit.order_queue[0].target_position
-	trip.path = _nav.request_path(unit.id, unit.position_xz, goal, 1)
+	var priority := 0 if unit.order_queue[0].job_id != 0 else 1
+	trip.path = _nav.request_path(unit.id, unit.position_xz, goal, priority)
 	unit.movement_status = &"planning"
 	_active[unit.id] = trip
 

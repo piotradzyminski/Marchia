@@ -150,6 +150,8 @@ Magia jest rzadka i nie zastępuje zwykłego rzemiosła. Potencjalne elementy: r
 
 ### 6.1. Wspólny model postaci
 
+[Z] Od M3 każdy pracownik ma siłę (STR 1–20). Limit surowców na kurs wynosi `floor(STR / 4)` niezależnie od zawodu. STR poniżej 4 wyklucza pobranie surowca. [P] W prototypie mieszkaniec zaczyna z STR 10.
+
 Każda własna postać ma trwały identyfikator, imię, wygląd, miejsce pobytu, stan zdrowia, ekwipunek, zawód, przydział i doświadczenie. Bohaterowie i towarzysze mają dodatkowo dialogi i rozwój fabularny. Pozostali mieszkańcy używają lżejszego zestawu danych, bez konieczności tworzenia indywidualnych wątków dla wszystkich 200 osób.
 
 | Atrybut | Zastosowanie |
@@ -237,7 +239,9 @@ Produkcja działa na recepturach opisujących wejścia, wyjścia, czas pracy, st
 
 Transport stanowi osobny rodzaj pracy. Tragarz pobiera zarezerwowany towar z dostępnego źródła, fizycznie przenosi go po mapie i dostarcza do celu. Magazyn może przyjmować tylko wybrane kategorie towarów; gracz ustawia minimalny zapas, limit oraz priorytet. Ładowność i droga wpływają na wydajność. Wozy i złożone szlaki handlowe pojawiają się później.
 
-Przykład: piekarnia zgłasza brak mąki; logistyk wybiera dostępny młyn lub magazyn, rezerwuje porcję, kieruje tragarza i potwierdza dostawę. Jeśli cel jest pełny, transport nie zostaje rozpoczęty; jeśli cel przestaje istnieć w trakcie, ładunek jest przekierowany lub zwracany. Brak drogi, pracownika albo zapasów generuje komunikat o przyczynie przestoju.
+[Z] Tragarz magazynu odbiera lokalne produkty do własnego magazynu. Tragarz warsztatu lub placu zaopatruje wyłącznie swoje miejsce pracy. Budowniczy najpierw dostarcza brakujące materiały na własny plac, jeśli kurs jest wykonalny. W warsztacie bez przypisanego tragarza materiały przynoszą sami rzemieślnicy. Chwilowa nieobecność tragarza nie zmienia przydziału.
+
+Przykładowo mąkę do piekarni przynosi jej tragarz lub, przy braku przydziału, piekarz. Jeśli cel jest pełny, transport nie zostaje rozpoczęty; jeśli cel przestaje istnieć w trakcie, ładunek jest przekierowany lub zwracany. Brak drogi, pracownika albo zapasów generuje komunikat o przyczynie przestoju.
 
 ### 8.4. Sterowanie gospodarką
 

@@ -4,6 +4,8 @@ Instrukcje dla agentów programistycznych pracujących w repozytorium. Obowiązu
 
 ## 1. Cel i źródła prawdy
 
+- Specyfikacje domenowe to `CHARACTER_DESIGN.md` v0.2 i `ECONOMY_DESIGN.md` v0.1. Dla transportu obowiązują LOG-Z01–04 oraz LOG04. Zachowuj rozróżnienie decyzji [Z], propozycji [P] i kwestii otwartych.
+
 - Marchia to jednoosobowe RPG / City Builder / taktyczny RTS (PC i single-player są roboczymi założeniami). Zachowaj równowagę 50% RPG / 50% City Builder, indywidualnych mieszkańców (docelowo 50–200), otwarty świat wielu osad, low fantasy o konwencjach Wessex i Rohan, pixel art 2.5D, bezpośrednie sterowanie RTS, fizyczne łańcuchy produkcyjne oraz rzeczywiste formacje wojskowe.
 - `GDD.md` opisuje mechaniki, zakres MVP i kryteria A01–A15. Wymagania `[Z]` są decyzjami właściciela; `[P]` to robocze propozycje, `[MVP]` to zakres prototypu, `[Później]` to backlog. Nie zamieniaj propozycji w kanon. Nie kopiuj zawartości gier referencyjnych.
 - `TDD.md` definiuje architekturę, kontrakty, niezmienniki, walidację i kolejność prac M0–M7. Jego wybory technologiczne podlegają walidacji. Jeżeli istnieje `ROADMAP.md`, używaj go do śledzenia postępu, a `ART_DIRECTION.md` do decyzji artystycznych. Nie zakładaj istnienia tych plików.

@@ -1,0 +1,29 @@
+class_name BuildingDef
+extends Resource
+
+@export var id: StringName
+@export var name_key: StringName
+@export var footprint_cells: Array[Vector2i] = []
+@export var entrances: Array[Vector2i] = []
+@export var construction_cost: Dictionary[StringName, int] = {}
+
+
+func is_valid() -> bool:
+	if id.is_empty() or name_key.is_empty() or footprint_cells.is_empty() or entrances.is_empty():
+		return false
+	var seen: Dictionary[Vector2i, bool] = {}
+	for cell in footprint_cells:
+		if seen.has(cell):
+			return false
+		seen[cell] = true
+	for door in entrances:
+		if seen.has(door):
+			return false
+		seen[door] = true
+		var adjacent := false
+		for offset: Vector2i in [Vector2i.LEFT, Vector2i.RIGHT, Vector2i.UP, Vector2i.DOWN]:
+			if footprint_cells.has(door + offset):
+				adjacent = true
+		if not adjacent:
+			return false
+	return not construction_cost.is_empty()

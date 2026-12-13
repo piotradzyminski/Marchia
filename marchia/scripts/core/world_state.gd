@@ -1,8 +1,26 @@
 class_name WorldState
 extends RefCounted
 
+signal character_removing(id: int)
+
 const Order := preload("res://scripts/core/command.gd")
 const PLAYER_ID := 1
+const RESIDENT := preload("res://resources/characters/resident.tres")
+
+class BuildingState:
+	var id: int
+	var owner_id: int
+	var def_id: StringName
+	var cell: Vector2i
+	var rotation: int
+	var cells: Array[Vector2i] = []
+	var entrances: Array[Vector2i] = []
+	var stage: StringName = &"waiting_materials"
+	var input_inventory_id: int
+	var output_inventory_id := 0
+	var warehouse_id := 0
+	var input_targets: Dictionary[StringName, int] = {}
+	var priority := 0
 
 class SquadState:
 	var id: int
@@ -28,7 +46,56 @@ class InventoryState:
 	var id: int
 	var owner_id: int
 	var capacity: int
+	var allowed_categories: Array[StringName] = []
+	var used_capacity := 0
+	var reserved_in_capacity := 0
+	var reserved_in: Dictionary[StringName, int] = {}
+	var reserved_out: Dictionary[StringName, int] = {}
 	var stacks: Dictionary[StringName, int] = {}
+
+
+class ReservationState:
+	var id: int
+	var job_id: int
+	var inventory_id: int
+	var inbound: bool
+	var item_id: StringName
+	var amount: int
+	var capacity_units: int
+	var created_tick: int
+
+
+class ReservationBundle:
+	var entries: Array[ReservationState] = []
+
+
+class JobState:
+	var id: int
+	var pickup_cell: Vector2i
+	var requested_by := 0
+	var source_id: int
+	var buffer_id: int
+	var item_id: StringName
+	var amount := 0
+	var loaded := false
+	var delivery_failure: StringName
+	var return_attempts := 0
+	var kind: StringName
+	var owner_id: int
+	var destination_id: int
+	var station: Vector2i
+	var priority: int
+	var created_tick: int
+	var worker_id := 0
+	var phase: StringName = &"pending"
+	var failure_reason: StringName
+	var duration_ticks: int
+	var progress := 0
+	var last_progress_tick: int
+	var last_position: Vector2
+	var retry_tick := 0
+	var failed_attempts := 0
+	var blocked_revision := -1
 
 
 class CharacterState:
@@ -39,10 +106,22 @@ class CharacterState:
 	var movement_status: StringName = &"idle"
 	var owner_id: int
 	var alive := true
+	var strength: int = RESIDENT.strength
+	var profession_id: StringName
+	var previous_profession_id: StringName
+	var assignment := 0
+	var active_job_id := 0
+	var recovery_job_id := 0
+	var resume_work_tick := 0
+	var idle_reason: StringName = &"unassigned"
 	var inventory_id := 0
 	var squad_id := 0
 	var equipment: Dictionary[StringName, StringName] = {}
 	var order_queue: Array[Order] = []
+
+	func cargo_limit() -> int:
+		@warning_ignore("integer_division")
+		return maxi(0, strength / 4)
 
 	func _init(entity_id: int, position: Vector2, owner: int) -> void:
 		id = entity_id
@@ -54,6 +133,15 @@ class CharacterState:
 var tick := 0
 var next_sequence := 1
 var pending_commands: Array[Order] = []
+var buildings: Dictionary[int, BuildingState] = {}
+var jobs: Dictionary[int, JobState] = {}
+var assigned_workers: Dictionary[int, Dictionary] = {}
+var warehouse_id := 0
+var recovery_points: Dictionary[int, Vector2] = {}
+var warehouse_access: Vector2i
+var reservations: Dictionary[int, ReservationBundle] = {}
+# Signed totals by item and reason, independent of the physical stacks.
+var stock_ledger: Dictionary[StringName, Dictionary] = {}
 var _next_id: int = 1
 var _characters: Dictionary[int, CharacterState] = {}
 var _inventories: Dictionary[int, InventoryState] = {}
@@ -72,15 +160,27 @@ func attach_backpack(character_id: int, capacity: int) -> InventoryState:
 	var unit := character(character_id)
 	if unit == null or not unit.alive or unit.inventory_id != 0 or capacity <= 0:
 		return null
+	var pack := _create_inventory(capacity)
+	if pack == null:
+		return null
+	pack.owner_id = character_id
+	unit.inventory_id = pack.id
+	return pack
+
+
+func _create_inventory(capacity: int) -> InventoryState:
 	var pack := InventoryState.new()
 	pack.id = _allocate_id()
 	if pack.id == 0:
 		return null
-	pack.owner_id = character_id
+	pack.owner_id = pack.id
 	pack.capacity = capacity
 	_inventories[pack.id] = pack
-	unit.inventory_id = pack.id
 	return pack
+
+
+func inventory_ids() -> Array[int]:
+	return _inventories.keys()
 
 
 func inventory(id: int) -> InventoryState:
@@ -139,9 +239,11 @@ func remove_character(id: int) -> bool:
 		return false
 	# Until recovery is implemented, removal must never discard physical stock.
 	if unit.inventory_id != 0:
-		if not inventory(unit.inventory_id).stacks.is_empty():
+		var pack := inventory(unit.inventory_id)
+		if not pack.stacks.is_empty() or pack.reserved_in_capacity != 0:
 			return false
 		_inventories.erase(unit.inventory_id)
+	character_removing.emit(id)
 	_detach_member(id)
 	return _characters.erase(id)
 

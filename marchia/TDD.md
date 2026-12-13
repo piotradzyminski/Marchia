@@ -179,6 +179,8 @@ Częstotliwości są parametrami, nie twardą regułą balansu. Dla wolniejszych
 
 ### 5.1. Definicje contentu
 
+Od M3-04 `CharacterDef` dostarcza startowe STR i pojemność plecaka. Wartości prototypowe [P] wynoszą odpowiednio 10 i 5.
+
 Typowane `Resource` z `@export`, osobne instancje `.tres` w `resources/`. Definicje traktować jako niezmienne w trakcie sesji. Registry ładuje jawną listę zasobów z manifestu scenariusza; waliduje unikatowość ID, referencje, dodatnie ilości i czasy, zgodność jednostek pojemności. Nie używać dynamicznego skanowania katalogu jako warunku działania eksportu. Dane testowe mają odrębny manifest.
 
 | Definicja | Minimalne pola |
@@ -202,7 +204,7 @@ ID encji: dodatni, rosnący `int` generowany przez sesję; 0 = brak referencji. 
 | Rekord | Kluczowe pola |
 |---|---|
 | WorldState | `tick`, `next_id`, `rng_state`, `scenario_id`, rejestry encji, kolejka rozkazów |
-| CharacterState | `id`, `archetype_id`, `name`, `faction_id`, `settlement_id`, `position_xz`, `facing`, `hp`, `alive`, `profession_id`, `previous_profession_id`, `assignment`, `skills`, `needs`, `inventory_id`, `equipment`, `order_queue`, `active_job_id`, `squad_id` |
+| CharacterState | `id`, `archetype_id`, `name`, `faction_id`, `settlement_id`, `position_xz`, `facing`, `hp`, `alive`, `profession_id`, `previous_profession_id`, `assignment`, `strength`, `skills`, `needs`, `inventory_id`, `equipment`, `order_queue`, `active_job_id`, `squad_id` |
 | BuildingState | `id`, `def_id`, `owner_id`, `settlement_id`, `cell`, `rotation`, `stage`, `input_inventory_id`, `output_inventory_id`, `worker_ids`, `active_recipe_id`, `production_cycle`, `priority` |
 | InventoryState | `id`, `owner_entity_id`, `capacity_units`, `stacks`, `allowed_categories` |
 | JobState | `id`, `kind`, `worker_id`, `source_id`, `destination_id`, `item_id`, `amount`, `phase`, `reservation_ids`, `progress`, `failure_reason` |
@@ -253,6 +255,8 @@ W grupowym ruchu bez formacji rozdzielić cele w wolnej przestrzeni, nie kierowa
 
 ## 8. Charakter postaci i AI pracy
 
+Przed rankingiem dostaw filtruj pracowników po profesji i ID przydzielonego miejsca pracy. Przydział 0 wyklucza automatyczny transport. Indeks `assigned_workers` zachowuje przydział podczas przerwy w pracy.
+
 Jeden `CharacterState` dla bohatera, towarzysza, cywila, żołnierza i NPC. Różnice wynikają z danych, roli i polityki AI, a nie głębokiego dziedziczenia. `CharacterSystem` jest właścicielem HP, roli, przydziału, potrzeb i umiejętności; `InventorySystem` jest właścicielem transferu wyposażenia. `JobSystem` zarządza aktywną pracą. Postać ma najwyżej jedno aktywne zajęcie ruchowo-robocze; ataki i ruch podporządkowane tej samej decyzji.
 
 ```text
@@ -301,6 +305,8 @@ Linia, kolumna, mur tarcz i stacjonarna postawa długiej broni drzewcowej. Dla p
 
 ### 10.1. Budynki
 
+Plac i warsztat wskazują lokalny magazyn. Rozdziel bufor wejścia z docelowym zapasem i bufor wyjścia dostępny do odbioru. Budowniczy najpierw realizuje wykonalną dostawę na swój plac, także przy obecności tragarza.
+
 `BuildingSystem` waliduje koszt planu (pokazany jako wymaganie, nie natychmiastowe odjęcie), granice mapy, nachylenie, footprint, dostępność wejścia oraz brak blokady kluczowych istniejących połączeń (minimum trasa do magazynu osady). Nie blokować komórki zajętej przez postać; gracz musi ją zwolnić. Podgląd nie mutuje świata. Zatwierdzony plan rezerwuje teren i tworzy magazyn budowy; tragarze dostarczają materiały. Stany `planned → waiting_materials → constructing → operational` lub `cancelled / destroyed`.
 
 Materiały pozostają w buforze budowy do zatwierdzenia startu pracy; w MVP zużycie jednorazowe przy ukończeniu konstrukcji, z rezerwacją przez cały cykl. Anulowanie przed ukończeniem zwalnia rezerwacje i kieruje materiały do odzyskania fizycznego; tymczasowy punkt odbioru może pozostać do opróżnienia. Ukończenie zmienia stan istniejącego ID budynku, tworzy docelowe bufory i stanowiska, publikuje zdarzenie. Zniszczenie zamyka zadania, unieważnia cele transportowe i tworzy punkt odzysku towarów (roboczo bez strat w magazynie, brak odzysku materiału zużytego na konstrukcję). Wszystkie straty świadomie oznaczać jako sink. Nie pozostawić zablokowanego footprintu po usunięciu planu.
@@ -327,6 +333,8 @@ Brak stanowiska, przerwanie cyklu lub zmiana receptury: jawne anulowanie, zwolni
 
 ### 11.1. Jednostki i niezmienniki
 
+LOG04 [Z]. Wolny udźwig surowców wynosi `max(0, floor(STR / 4) - niesione surowce - zarezerwowane przyjęcia surowców)`. Sprzęt nie zużywa tego limitu. Niezależnie obowiązuje fizyczna pojemność każdego magazynu i plecaka.
+
 `InventorySystem` jedyny mutuje ilości, rezerwacje i wyposażenie. Towary jako całkowite liczby sztuk; masa/pojemność jako całkowite umowne jednostki obciążenia. W MVP przedmioty wyposażenia tego samego typu są zamienne (bez indywidualnej trwałości). Slot wyposażenia zawiera fizyczną sztukę wyłączoną z zapasu plecaka. Globalny licznik nie jest ekwipunkiem. Waluta to wyjątek, jawne saldo księgowe.
 
 Dla magazynu i towaru: `available = on_hand - reserved_out >= 0`. Dla pojemności: `used_capacity + reserved_in_capacity <= capacity`. Rezerwacja wyjścia nie zwalnia miejsca do chwili faktycznego pobrania. Rezerwacja wejścia nie tworzy towaru. Wynik cyklu liczyć do projected stock oddzielnie od istniejącego towaru; rezerwacja transportu tego samego towaru nie może zwiększać sumy fizycznej.
@@ -334,6 +342,8 @@ Dla magazynu i towaru: `available = on_hand - reserved_out >= 0`. Dla pojemnośc
 Operacje mają walidację, jeden commit na głównym wątku i wynik z kodem błędu; nie emitować zdarzeń w połowie transferu. Nie dopuszczać bezpośredniego `inventory.stacks[item] += amount` poza usługą. Test zachowania masy w sensie liczby sztuk per typ: stan końcowy = stan początkowy + jawne źródła (produkcja, import, nagroda, wydobycie) − jawne ujścia (receptury, konsumpcja, eksport, zniszczenie zgodne z regułą). Transfery i wyposażanie mają bilans zero dla każdego typu.
 
 ### 11.2. API domenowe (kontrakty, nie gotowy kod)
+
+Przed rezerwacją ogranicz partię do minimum z wolnego udźwigu, dostępnego zapasu, potrzeby i wolnego miejsca w plecaku oraz celu. Nie rezerwuj zera. Przy pobraniu sprawdź udźwig z uwzględnieniem własnej rezerwacji dokładnie raz. Spadek STR po pobraniu nie usuwa ładunku.
 
 ```text
 get_available(inventory_id, item_id) -> int
@@ -349,7 +359,7 @@ equip(character_id, source_inventory_id, item_id, slot) -> Result
 
 ### 11.3. Dostawa fizyczna
 
-`LogisticsSystem` tworzy zapotrzebowanie z braków buforów, planów budowy, nadmiaru wyjść i docelowych zapasów. Powtarzające się zapotrzebowania z tym samym celem/towarem scalić z uwzględnieniem już zarezerwowanych dostaw. `JobScheduler` dobiera wolnego tragarza i źródło z dostępnością, przybliżonym kosztem drogi i priorytetem. Nie obliczać pełnych tras dla wszystkich par magazynów i budynków. W MVP przewozić jeden typ towaru na zadanie, do limitu udźwigu.
+`LogisticsSystem` tworzy zapotrzebowanie z braków buforów, planów budowy, nadmiaru wyjść i docelowych zapasów. Powtarzające się zapotrzebowania z tym samym celem/towarem scalić z uwzględnieniem już zarezerwowanych dostaw. Tragarz magazynu odbiera z lokalnych wyjść do własnego magazynu. Tragarz warsztatu lub placu uzupełnia wyłącznie własne wejście. Budowniczy i rzemieślnik korzystają z tej samej transakcji. Rzemieślnik zaopatruje warsztat, gdy brak przypisanego tragarza. W czasie kursu pracownik nie nalicza postępu pracy. Nie obliczać pełnych tras dla wszystkich par magazynów i budynków. W MVP przewozić jeden typ towaru na zadanie, do limitu udźwigu.
 
 | Faza | Operacja na danych |
 |---|---|
