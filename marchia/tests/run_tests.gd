@@ -65,7 +65,8 @@ func _tests() -> Array[Callable]:
 		JobTests.job_cleanup, JobTests.claim_timeout, JobTests.job_shortcut])
 	tests.append_array([Management.group_details, Management.building_management, Management.home_management, Management.cargo_details])
 	tests.append_array([WoodChainTests.wood_chain, WoodChainTests.wood_chain_staggered, WorkPanelTests.mouse_build, WorkPanelTests.mouse_sawmill])
-	tests.append_array([ProductionTests.eco_t08, ProductionTests.eco_t09, ProductionTests.eco_t10,
+	tests.append_array([ProductionTests.stock_target, ProductionTests.shared_target,
+		ProductionTests.eco_t08, ProductionTests.eco_t09, ProductionTests.eco_t10,
 		ProductionTests.production_interruption, ProductionTests.extraction, ProductionTests.production_reconfigure, ProductionTests.production_lab])
 	tests.append_array([Construction.eco_t06, Construction.eco_t07, Construction.cancel_work,
 		Construction.cancel_trips, Construction.warehouse_crews, Construction.build_shortcuts])

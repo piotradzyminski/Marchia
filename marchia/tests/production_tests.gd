@@ -21,6 +21,50 @@ static func _wood(s: Session) -> void:
 	s.inventory.add_stock(s.world.warehouse_id, &"wood", 6, &"import")
 
 
+static func stock_target(scene: Node) -> String:
+	var s := Jobs._setup(scene)
+	var site := _factory(s, &"sawmill", 9)
+	var depot := s.world.warehouse_id
+	s.inventory.consume(depot, &"plank", 10, &"export")
+	s.inventory.add_stock(site.input_inventory_id, &"wood", 4, &"import")
+	if s.runner.submit_stock_target(site.id, -1) == &"accepted" or s.runner.submit_stock_target(depot, 1) == &"accepted":
+		return "Invalid stock target accepted."
+	s.runner.submit_stock_target(site.id, 10)
+	s.runner.submit_assignment(1, &"craftsman", site.id)
+	s.runner.submit_assignment(2, &"carrier", depot)
+	Jobs._advance(s, 90)
+	if site.cycle_id or s.world.character(1).idle_reason != &"target_reached":
+		return "Full warehouse target did not prevent production."
+	s.inventory.consume(depot, &"plank", 1, &"export")
+	var started := false
+	var collected := false
+	for i in 1200:
+		s.runner.step()
+		started = started or site.cycle_id != 0
+		collected = collected or s.world.inventory(depot).reserved_in.has(&"plank")
+		if started and s.production.projected_stock(&"plank") != 13:
+			return "Wrong projected stock during production or transport."
+	if not collected or s.inventory.get_available(depot, &"plank") != 13 or not Storage._balanced(s):
+		return "Consumption did not trigger exactly one full batch and collection."
+	return ""
+
+
+static func shared_target(scene: Node) -> String:
+	var s := Jobs._setup(scene)
+	var a := _factory(s, &"sawmill", 7)
+	var b := _factory(s, &"sawmill", 14)
+	s.inventory.consume(s.world.warehouse_id, &"plank", 10, &"export")
+	for site in [a, b]:
+		s.inventory.add_stock(site.input_inventory_id, &"wood", 4, &"import")
+		s.runner.submit_stock_target(site.id, 14)
+	s.runner.submit_assignment(1, &"craftsman", a.id)
+	s.runner.submit_assignment(2, &"craftsman", b.id)
+	Jobs._advance(s, 900)
+	if s.production.projected_stock(&"plank") != 14 or not s.world.reservations.is_empty():
+		return "Two mills launched redundant cycles."
+	return ""
+
+
 static func eco_t08(scene: Node) -> String:
 	var s := Jobs._setup(scene)
 	var site := _factory(s, &"sawmill", 9)

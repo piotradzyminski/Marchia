@@ -64,6 +64,8 @@ func configure(id: int, recipe_id: StringName, source_id := 0) -> bool:
 		cycle_invalidated.emit(site.cycle_id, &"recipe_changed")
 		if site.cycle_id:
 			return false
+	if site.recipe_id != recipe_id:
+		site.stock_target = 0
 	site.recipe_id = recipe_id
 	site.resource_id = source_id
 	site.input_targets = recipe.inputs.duplicate()
@@ -82,11 +84,28 @@ func duration(recipe: Recipe) -> int:
 	return recipe.duration_world_minutes * _ticks_per_minute
 
 
+func projected_stock(item: StringName) -> int:
+	# A pickup reserves both the outgoing stack and warehouse space. Count it once.
+	var total := 0
+	var warehouse := _world.inventory(_world.warehouse_id)
+	if warehouse != null:
+		total += _inventory.get_available(warehouse.id, item) + warehouse.reserved_in.get(item, 0)
+	for site in _world.buildings.values():
+		if site.owner_id != State.PLAYER_ID or site.stage != &"operational" or not site.output_inventory_id:
+			continue
+		var output := _world.inventory(site.output_inventory_id)
+		if output != null and output.owner_id == site.id:
+			total += _inventory.get_available(output.id, item) + output.reserved_in.get(item, 0)
+	return total
+
+
 func readiness(site: State.BuildingState, recipe: Recipe) -> StringName:
 	if site.production_paused:
 		return &"production_paused"
 	if site.cycle_id:
 		return &"occupied"
+	if site.stock_target > 0 and projected_stock(recipe.outputs.keys()[0]) >= site.stock_target:
+		return &"target_reached"
 	var input := _world.inventory(site.input_inventory_id)
 	if input == null or input.owner_id != site.id:
 		return &"invalid_target"

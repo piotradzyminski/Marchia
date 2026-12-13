@@ -42,6 +42,10 @@ var _priorities := HBoxContainer.new()
 var _pause_cycle: Button
 var _shown_priority := 0
 var _shown_pause := false
+var _target_box := VBoxContainer.new()
+var _target_label := Label.new()
+var _target_buttons := HBoxContainer.new()
+var _shown_target := 0
 var _pack_tab := 0
 var _members: Dictionary = {}
 var _hiring: StringName
@@ -74,6 +78,16 @@ func _ready() -> void:
 	_site_card.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	_site_card.add_theme_font_size_override("font_size", 15)
 	selected.add_child(_site_card)
+	selected.add_child(_target_box)
+	_target_box.hide()
+	_target_box.add_child(_target_label)
+	_target_label.add_theme_font_size_override("font_size", 13)
+	_target_box.add_child(_target_buttons)
+	for change: int in [-10, -1, 1, 10, 0]:
+		var button := _button("Target%d" % _target_buttons.get_child_count(), "%+d" % change if change else "∞")
+		button.tooltip_text = tr("Bez limitu") if not change else tr("Zmień docelowy zapas o %+d") % change
+		button.pressed.connect(_adjust_target.bind(change))
+		_target_buttons.add_child(button)
 	var stock := _column(row, 216)
 	_tabs(stock, _pack_tabs, ["Sloty", "Plecak"])
 	_store_title.text = tr("Magazyn")
@@ -413,6 +427,12 @@ func _remove_worker(id: int) -> void:
 		session.runner.submit_assignment(id, &"")
 
 
+func _adjust_target(change: int) -> void:
+	var target := maxi(0, _shown_target + change) if change else 0
+	if session.runner.submit_stock_target(_site_id, target) == &"accepted":
+		_shown_target = target
+
+
 func _toggle_cycle() -> void:
 	session.runner.submit_production(_site_id, not _shown_pause, _shown_priority)
 	_show_settings(session.world.buildings.get(_site_id))
@@ -428,13 +448,19 @@ func _show_settings(site: State.BuildingState) -> void:
 		return
 	_shown_pause = site.production_paused
 	_shown_priority = site.priority
+	_shown_target = site.stock_target
 	for command in session.world.pending_commands:
 		if command.type == &"set_production" and command.assignment == site.id:
 			_shown_pause = command.production_paused
 			_shown_priority = command.site_priority
+		if command.type == &"set_stock_target" and command.assignment == site.id:
+			_shown_target = command.stock_target
+	var recipe := session.production.recipe_for(site.id)
+	var count := session.production.projected_stock(recipe.outputs.keys()[0])
+	_target_label.text = tr("Zapas / cel: %d / %s") % [count, str(_shown_target) if _shown_target else "∞"]
 	_highlight(_priorities, _shown_priority + 1)
 	_pause_cycle.text = tr("Wznów") if _shown_pause else tr("Wstrzymaj")
-	if _shown_pause != site.production_paused or _shown_priority != site.priority:
+	if _shown_pause != site.production_paused or _shown_priority != site.priority or _shown_target != site.stock_target:
 		_site_card.text += "\n" + tr("Zmiana w kolejce")
 
 
@@ -470,6 +496,7 @@ func _production(site: State.BuildingState) -> String:
 		if not qualified:
 			return text + tr("Brak pracownika z właściwą profesją.") + extra
 		match session.production.readiness(site, recipe):
+			&"target_reached": text += tr("Osiągnięto docelowy zapas.")
 			&"output_full": text += tr("Brak miejsca na produkt.")
 			&"no_input": text += tr("Brak materiałów na wejściu.")
 			&"depleted": text += tr("Wyczerpane źródło surowca.")
@@ -512,6 +539,7 @@ func _building(site: State.BuildingState) -> void:
 	_staff.get_parent().visible = _site_tab == 1
 	_details.visible = _site_tab != 1
 	_controls.visible = _site_tab == 2
+	_target_box.visible = _controls.visible
 	if _controls.visible:
 		_show_settings(site)
 	match _site_tab:
@@ -537,6 +565,7 @@ func _process(_delta: float) -> void:
 		_site_tabs.visible = target != 0
 		_staff.get_parent().hide()
 		_controls.hide()
+		_target_box.hide()
 		_jobs.hide()
 		_details.hide()
 	if not visible:

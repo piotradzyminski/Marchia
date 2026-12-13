@@ -33,6 +33,7 @@ class BuildingState:
 	var input_targets: Dictionary[StringName, int] = {}
 	var priority := 0
 	var production_paused := false
+	var stock_target := 0 # Zero means continuous production.
 
 class SquadState:
 	var id: int

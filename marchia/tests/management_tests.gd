@@ -95,6 +95,20 @@ static func building_management(scene: Node) -> String:
 	await _refresh(p)
 	if p._site_tab != 2 or p._site_id != mill.id or not p._details.text.contains("Deski"):
 		return "Switching sites lost production tab."
+	s.runner.set_speed(0)
+	Buttons._click(p._target_buttons.get_child(3))
+	Buttons._click(p._target_buttons.get_child(3))
+	await _refresh(p)
+	if mill.stock_target or p._shown_target != 20:
+		return "Target clicks did not accumulate during pause."
+	s.runner.set_speed(1)
+	Jobs._advance(s, 1)
+	if mill.stock_target != 20 or camp.stock_target:
+		return "Stock target applied to wrong site."
+	Buttons._click(p._target_buttons.get_child(4))
+	Jobs._advance(s, 1)
+	if mill.stock_target:
+		return "Continuous production was not restored."
 	Jobs._advance(s, 450)
 	Mouse._click_cell(p, camp.cell)
 	await _refresh(p)

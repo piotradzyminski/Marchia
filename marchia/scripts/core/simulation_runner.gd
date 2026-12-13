@@ -95,6 +95,13 @@ func submit_assignment(id: int, profession: StringName, destination: int = 0, re
 	return submit(command)
 
 
+func submit_stock_target(id: int, target: int) -> StringName:
+	var command := Order.new(State.PLAYER_ID, &"set_stock_target", [], Vector2.ZERO)
+	command.assignment = id
+	command.stock_target = target
+	return submit(command)
+
+
 func submit_production(id: int, paused: bool, priority: int) -> StringName:
 	var command := Order.new(State.PLAYER_ID, &"set_production", [], Vector2.ZERO)
 	command.assignment = id
@@ -135,6 +142,7 @@ func submit(command: Order) -> StringName:
 	queued.assignment = command.assignment
 	queued.production_paused = command.production_paused
 	queued.site_priority = command.site_priority
+	queued.stock_target = command.stock_target
 	queued.request_check = command.request_check
 	_world.next_sequence += 1
 	_world.pending_commands.append(queued)
@@ -142,9 +150,9 @@ func submit(command: Order) -> StringName:
 
 
 func _validate(command: Order) -> StringName:
-	if command != null and command.type == &"set_production":
+	if command != null and command.type in [&"set_production", &"set_stock_target"]:
 		if jobs == null or jobs.production == null or command.issuer_id != State.PLAYER_ID or not command.entity_ids.is_empty() \
-				or command.site_priority < -1 or command.site_priority > 2:
+				or command.site_priority < -1 or command.site_priority > 2 or command.stock_target < 0:
 			return &"invalid_command"
 		return &"accepted" if jobs.production.recipe_for(command.assignment) != null else &"invalid_target"
 	if command != null and command.type == &"cancel_building":
@@ -226,6 +234,11 @@ func step() -> void:
 			continue
 		# Ownership or membership may have changed since submission.
 		var result := _validate(command)
+		if command.type == &"set_stock_target":
+			if result == &"accepted":
+				_world.buildings[command.assignment].stock_target = command.stock_target
+			results.append(result)
+			continue
 		if command.type == &"set_production":
 			if result == &"accepted":
 				jobs.configure_production(_world.buildings[command.assignment], command.production_paused, command.site_priority)
