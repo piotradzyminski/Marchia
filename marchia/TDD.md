@@ -255,6 +255,8 @@ W grupowym ruchu bez formacji rozdzielić cele w wolnej przestrzeni, nie kierowa
 
 ## 8. Charakter postaci i AI pracy
 
+**Kontrakty docelowe D13–D17.** W stanie postaci przechowywać osobne biegłości i doświadczenie według ID umiejętności, w tym odrębne kowalstwo i płatnerstwo. Przydział nauczyciela wymaga poziomu co najmniej 50 w tej samej umiejętności. Dla prac zespołowych indeksować uczestników po ID zadania. Każdy zajmuje własne stanowisko i wykonuje najwyżej jedno zadanie. Sumować wyłącznie wkład obecnych pracowników na wspólnym zegarze. Jedna rezerwacja materiałów i jedno zatwierdzenie wyniku na cykl. Równoległe dostawy w M3-05 pozostają osobnymi zadaniami.
+
 Przed rankingiem dostaw filtruj pracowników po profesji i ID przydzielonego miejsca pracy. Przydział 0 wyklucza automatyczny transport. Indeks `assigned_workers` zachowuje przydział podczas przerwy w pracy.
 
 Jeden `CharacterState` dla bohatera, towarzysza, cywila, żołnierza i NPC. Różnice wynikają z danych, roli i polityki AI, a nie głębokiego dziedziczenia. `CharacterSystem` jest właścicielem HP, roli, przydziału, potrzeb i umiejętności; `InventorySystem` jest właścicielem transferu wyposażenia. `JobSystem` zarządza aktywną pracą. Postać ma najwyżej jedno aktywne zajęcie ruchowo-robocze; ataki i ruch podporządkowane tej samej decyzji.
@@ -305,6 +307,8 @@ Linia, kolumna, mur tarcz i stacjonarna postawa długiej broni drzewcowej. Dla p
 
 ### 10.1. Budynki
 
+[DOC] D04–D06, D09–D10. Modernizacja zachowuje ID budynku oraz powiązania z zapasami. Dobudówki i punkty sprzedaży opisują dodatkowe stanowiska, wejścia i funkcje. Plac targowy udostępnia miejsca, dystrybucję realizują stragany. D13 wymaga jednego rozliczenia budowy według równania `dostarczono = zużyto + pozostało`. InventorySystem księguje wyłącznie rzeczywiste zużycie. Pozostałe materiały wymagają fizycznego odbioru. Obecna wersja M3-05 zużywa pełny koszt.
+
 Plac i warsztat wskazują lokalny magazyn. Rozdziel bufor wejścia z docelowym zapasem i bufor wyjścia dostępny do odbioru. Budowniczy najpierw realizuje wykonalną dostawę na swój plac, także przy obecności tragarza.
 
 `BuildingSystem` waliduje koszt planu (pokazany jako wymaganie, nie natychmiastowe odjęcie), granice mapy, nachylenie, footprint, dostępność wejścia oraz brak blokady kluczowych istniejących połączeń (minimum trasa do magazynu osady). Nie blokować komórki zajętej przez postać; gracz musi ją zwolnić. Podgląd nie mutuje świata. Zatwierdzony plan rezerwuje teren i tworzy magazyn budowy; tragarze dostarczają materiały. Stany `planned → waiting_materials → constructing → operational` lub `cancelled / destroyed`.
@@ -312,6 +316,8 @@ Plac i warsztat wskazują lokalny magazyn. Rozdziel bufor wejścia z docelowym z
 Materiały pozostają w buforze budowy do zatwierdzenia startu pracy; w MVP zużycie jednorazowe przy ukończeniu konstrukcji, z rezerwacją przez cały cykl. Anulowanie przed ukończeniem zwalnia rezerwacje i kieruje materiały do odzyskania fizycznego; tymczasowy punkt odbioru może pozostać do opróżnienia. Ukończenie zmienia stan istniejącego ID budynku, tworzy docelowe bufory i stanowiska, publikuje zdarzenie. Zniszczenie zamyka zadania, unieważnia cele transportowe i tworzy punkt odzysku towarów (roboczo bez strat w magazynie, brak odzysku materiału zużytego na konstrukcję). Wszystkie straty świadomie oznaczać jako sink. Nie pozostawić zablokowanego footprintu po usunięciu planu.
 
 ### 10.2. Produkcja
+
+[DOC] D13, D16–D18. Dla zaawansowanej receptury definicja wskazuje wymaganą umiejętność i próg. Sprawdzać kwalifikacje przy przydziale i rozpoczęciu cyklu. Przy braku wykonawcy podać przyczynę bez blokowania zapasów. Zamówienie specjalne wymaga dodatkowo uprawnionej profesji, dopuszczonego przedmiotu i poziomu co najmniej 75 w wymaganej umiejętności. Rezerwować składniki dodatkowe razem z podstawowymi. Przy zatwierdzeniu cyklu utworzyć jeden egzemplarz z trwałym ID i zapisać wylosowane premie. Odczyt gry nie powtarza losowania.
 
 `ProductionSystem` korzysta z lokalnych buforów i pracowników. Jedna aktywna receptura i jeden cykl na budynek w MVP; wiele stanowisk może wpływać na łączny postęp w ograniczonym zakresie, bez niezależnych cykli. Przydział pracownika w budynku nie wystarcza do naliczania pracy: musi dotrzeć do stanowiska, być żywy i nie wykonywać innego rozkazu.
 
@@ -332,6 +338,12 @@ Brak stanowiska, przerwanie cyklu lub zmiana receptury: jawne anulowanie, zwolni
 ## 11. Magazyn, transakcje i logistyka
 
 ### 11.1. Jednostki i niezmienniki
+
+**Katalog D03 / PRD-01.** Drewno (`wood`) i deski (`plank`) to odrębne towary. Receptura tartaku rezerwuje drewno oraz miejsce na deski. Węgiel drzewny i kamienny to odrębne towary. Dopuszczalne paliwa wynikają z konkretnej receptury.
+
+**Migracja M3-07.** W definicjach, scenach i testach identyfikator surowca `log` zastąpiono przez `wood`. Zachowano `plank` i `saw_planks`. Projekt na tym etapie nie ma systemu zapisu. Przy imporcie starszych danych przekształcać kopię stanu z zachowaniem ilości, ładunku, rezerwacji i księgi. Sprawdzić bilans obu towarów oddzielnie.
+
+**Logistyka docelowa D01–D02, D08, D12.** Pojazd przypisany tragarzowi ma własny fizyczny ekwipunek. Transfery przechodzą przez InventorySystem. Indeksować politykę według pary magazyn–towar. „Przyjmuj” i „Nie przyjmuj” sterują nowymi dostawami, „Pozyskaj” i „Pozbądź się” generują zlecenia przy dostępnych źródłach i celach. Zakaz konsumpcji sprawdzać osobno. Zmiana polityki nie usuwa zapasu ani ładunku w drodze. Zob. [ECONOMY_DESIGN.md](ECONOMY_DESIGN.md) §6.6 i §7.1.
 
 LOG04 [Z]. Wolny udźwig surowców wynosi `max(0, floor(STR / 4) - niesione surowce - zarezerwowane przyjęcia surowców)`. Sprzęt nie zużywa tego limitu. Niezależnie obowiązuje fizyczna pojemność każdego magazynu i plecaka.
 
@@ -436,6 +448,8 @@ Podstawa sylwetki zawsze w punkcie stóp. Pozycja sprite'a i jego offset nie mog
 Odświeżanie zmieniających się wartości maksymalnie kilka razy/s lub zdarzeniowo; zaznaczenie i feedback rozkazu natychmiast. Nie odtwarzać całej listy 200 postaci na każdą klatkę. Przy błędzie polecenia komunikat z przyczyną. Dla budowy i formacji podgląd pokazuje warunki jeszcze przed zatwierdzeniem. InputMap z możliwością remapowania, skalowanie interfejsu, tekstowy opis stanu niezależny od koloru. Teksty przez `tr()` i stabilne klucze tłumaczeń; polski język roboczy, później angielski. Audio reaguje na zagregowane zdarzenia, nie na każdą zmianę zapasu; nie odtwarzać jednocześnie 200 identycznych odgłosów kroków.
 
 ## 15. Zapis i odczyt
+
+[DOC] Wraz z wdrażaniem decyzji [D01–D18](INTEGRATION.md) rozszerzać wersjonowany snapshot o relacje tragarz–pojazd, polityki, stan gospodarstw i dobudówek, umiejętności, relacje mistrz–uczeń, uczestników wspólnej pracy i instancje specjalnego wyposażenia. Walidować trwałe ID, spójność rezerwacji i jednorazowe rozliczenie zadania. Odtwarzać indeksy z WorldState. Reguły migracji drewna opisuje §11.1.
 
 ### 15.1. Format
 

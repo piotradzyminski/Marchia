@@ -9,6 +9,8 @@ const GOLD := Color("ffeb83")
 @export var session: Session
 @export var rig: Rig
 
+var building_id := 0
+var active_id := 0
 var _selected: Array[int] = []
 var _groups: Dictionary[int, Array] = {}
 var _dragging := false
@@ -24,6 +26,8 @@ func _ready() -> void:
 
 
 func _reset() -> void:
+	building_id = 0
+	active_id = 0
 	_selected.clear()
 	_groups.clear()
 	_last_group = 0
@@ -65,14 +69,27 @@ func selected_squad() -> Session.State.SquadState:
 	return group
 
 
+func inspect_worker(id: int) -> void:
+	if _eligible(id):
+		_cancel_drag()
+		building_id = 0
+		active_id = id
+		_selected.assign([id])
+
+
 func select_squad(id: int) -> void:
 	var group := session.world.squad(id)
 	if group != null and group.owner_id == Session.State.PLAYER_ID:
 		_cancel_drag()
+		building_id = 0
 		_selected.assign(group.member_ids)
 
 
 func _process(_delta: float) -> void:
+	if building_id:
+		if building_id != session.world.warehouse_id and not session.world.buildings.has(building_id):
+			building_id = 0
+		queue_redraw()
 	if not _selected.is_empty():
 		for i in range(_selected.size() - 1, -1, -1):
 			if not _eligible(_selected[i]):
@@ -134,6 +151,18 @@ func _select(toggle: bool) -> void:
 		if Rect2(center - half, 2 * half).has_point(_start) and distance < nearest:
 			nearest = distance
 			hits.assign([id])
+	building_id = 0
+	if click and not toggle:
+		var panel := get_node_or_null("../WorkPanel")
+		if panel != null:
+			var target: int = panel.workplace_at(_start)
+			if target and panel.try_workplace(target):
+				return
+			if target and hits.is_empty():
+				building_id = target
+				active_id = 0
+				_selected.clear()
+				return
 	if click and hits.is_empty():
 		rig.pick_ground(_start)
 	if not toggle:
@@ -154,6 +183,7 @@ func _group(number: int, save: bool) -> void:
 	if not _groups.has(number):
 		_last_group = 0
 		return
+	building_id = 0
 	_selected.assign(_groups[number].filter(_eligible))
 	_groups[number] = _selected.duplicate()
 	# UI gesture timing is independent of the simulation clock.
@@ -172,6 +202,20 @@ func _group(number: int, save: bool) -> void:
 
 func _draw() -> void:
 	var camera := rig.camera
+	if building_id:
+		var site: Session.State.BuildingState = session.world.buildings.get(building_id)
+		var cells: Array[Vector2i] = []
+		if site != null:
+			cells = site.cells
+		elif building_id == session.world.warehouse_id:
+			cells.append(session.world.warehouse_access)
+		for cell in cells:
+			var center := session.navigation.cell_to_world(cell)
+			var outline := PackedVector2Array()
+			for offset: Vector2 in [Vector2(-1,-1), Vector2(1,-1), Vector2(1,1), Vector2(-1,1), Vector2(-1,-1)]:
+				var p := center + offset * 0.5
+				outline.append(camera.unproject_position(Vector3(p.x, 0.06, p.y)))
+			draw_polyline(outline, GOLD, 2, true)
 	for id in selected_ids():
 		var feet := session.world_view.unit_view(id).global_position
 		if not camera.is_position_in_frustum(feet):
@@ -181,7 +225,7 @@ func _draw() -> void:
 		draw_set_transform(point, 0, Vector2(1, 0.7))
 		# Leave the rear arc open where it would cover the sprite.
 		draw_arc(Vector2.ZERO, radius, -0.75, PI + 0.75, 40, Color("60451c"), 4, true)
-		draw_arc(Vector2.ZERO, radius, -0.75, PI + 0.75, 40, GOLD, 2, true)
+		draw_arc(Vector2.ZERO, radius, -0.75, PI + 0.75, 40, GOLD if active_id == id else Color("94e6e1"), 2, true)
 	draw_set_transform(Vector2.ZERO)
 	if _dragging and _start.distance_to(_end) >= DRAG_THRESHOLD:
 		var box := Rect2(_start, _end - _start).abs()

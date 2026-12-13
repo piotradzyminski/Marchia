@@ -9,6 +9,7 @@ const Runner := preload("res://scripts/core/simulation_runner.gd")
 const Navigation := preload("res://scripts/navigation/navigation_service.gd")
 const Inventory := preload("res://scripts/inventory/inventory_system.gd")
 const Formations := preload("res://scripts/formations/formation_system.gd")
+const Production := preload("res://scripts/production/production_system.gd")
 const Buildings := preload("res://scripts/buildings/building_system.gd")
 
 @export var world_view: View
@@ -18,6 +19,9 @@ const Buildings := preload("res://scripts/buildings/building_system.gd")
 @export var ground: MeshInstance3D
 @export var starting_depot := Vector2.INF
 @export var starting_planks := 0
+@export var depot_capacity := 0
+var production: Production
+@export_range(1, 1000) var starting_trees := 3
 var buildings: Buildings
 var world := State.new()
 var inventory := Inventory.new(world)
@@ -40,6 +44,10 @@ func new_game() -> void:
 	buildings = Buildings.new(world, navigation, inventory, normal)
 	runner.buildings = buildings
 	runner.jobs.buildings = buildings
+	buildings.completed.connect(_open_workplace)
+	production = Production.new(world, inventory, Runner.TICKS_PER_SECOND)
+	runner.jobs.production = production
+	production.cycle_invalidated.connect(runner.jobs.cancel)
 	formations = runner.formations
 	for point in initial_positions:
 		world.create_character(point)
@@ -50,6 +58,18 @@ func new_game() -> void:
 	world_reset.emit()
 
 
+func _open_workplace(id: int) -> void:
+	var site := world.buildings[id]
+	match site.def_id:
+		&"sawmill":
+			production.configure(id, &"saw_planks")
+		&"logging_camp":
+			# One finite forest for the construction sandbox, shared across camps.
+			if not world.forest_id:
+				world.forest_id = production.create_source(&"tree", starting_trees)
+			production.configure(id, &"fell_tree", world.forest_id)
+
+
 func enable_building_test() -> bool:
 	if world.warehouse_id != 0:
 		return true
@@ -58,11 +78,11 @@ func enable_building_test() -> bool:
 
 func _initialize_depot(point: Vector2, planks: int) -> bool:
 	var cell := navigation.world_to_cell(point)
-	var capacity := inventory.material_capacity({&"plank": planks})
-	if not navigation.is_walkable(navigation.cell_to_world(cell)) or capacity <= 0:
+	var capacity := depot_capacity if depot_capacity > 0 else inventory.material_capacity({&"plank": planks})
+	if planks < 0 or depot_capacity < 0 or not navigation.is_walkable(navigation.cell_to_world(cell)) or capacity <= 0:
 		return false
 	var store := inventory.create_storage(capacity, [&"material"])
-	if not store or inventory.add_stock(store, &"plank", planks, &"import") != &"accepted":
+	if not store or (planks > 0 and inventory.add_stock(store, &"plank", planks, &"import") != &"accepted"):
 		return false
 	world.warehouse_access = cell
 	world.warehouse_id = store

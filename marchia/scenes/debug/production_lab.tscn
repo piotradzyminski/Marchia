@@ -1,0 +1,15 @@
+[gd_scene format=3]
+
+[ext_resource type="PackedScene" path="res://scenes/main/main.tscn" id="1_main"]
+[ext_resource type="Script" path="res://scenes/debug/production_lab.gd" id="2_lab"]
+[ext_resource type="Script" path="res://scenes/debug/production_overlay.gd" id="3_view"]
+
+[node name="ProductionLab" instance=ExtResource("1_main")]
+script = ExtResource("2_lab")
+
+[node name="GameSession" parent="." index="2"]
+starting_depot = Vector2(-5.5, 4.5)
+starting_planks = 20
+
+[node name="ProductionOverlay" type="Node2D" parent="HUD"]
+script = ExtResource("3_view")

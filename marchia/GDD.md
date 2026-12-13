@@ -167,11 +167,15 @@ Atrybuty nie mogą dublować każdej umiejętności zawodowej. Przykład: siła 
 
 ### 6.2. Role, rozwój i potrzeby
 
+[Z] D13–D17. Biegłość wpływa na tempo i jakość pracy. Wraz z poziomem rozwój zwalnia. Nauczyciel może przyjąć ucznia od poziomu 50 w nauczanej umiejętności. Receptury zaawansowane wymagają odrębnych kwalifikacji. Kowalstwo i płatnerstwo rozwijają się osobno. Przy wybranych pracach zespół przyspiesza jedno wspólne zadanie. Szczegóły opisuje [CHARACTER_DESIGN.md](CHARACTER_DESIGN.md) §4 i §8.6. Krzywa doświadczenia i premie pozostają otwarte.
+
 Postać może być cywilem, członkiem milicji, zawodowym wojownikiem, towarzyszem lub zarządcą. Są to role i przydziały, nie odrębne gatunki jednostek. Zmiana zawodu zachowuje tożsamość, zdrowie, doświadczenie i przedmioty. Umiejętności rosną dzięki wykonywaniu pracy, szkoleniu i wyprawom. Bohater dodatkowo otrzymuje rozwój przez zadania i wybory (szczegółowa krzywa XP do ustalenia).
 
 Potrzeby podstawowe to żywność, odpoczynek i dostęp do schronienia; w MVP aktywna jest tylko potrzeba żywności oraz zdrowie. Niedobory obniżają efektywność i morale, zamiast natychmiast zabijać mieszkańców. Rodziny, wiek, choroby, relacje i rozbudowana psychologia są poza MVP.
 
 ### 6.3. Sterowanie RTS
+
+[Z] Po zaznaczeniu mieszkańca gracz wybiera profesję i klika LPM miejsce pracy. Budowniczy zaopatruje i realizuje plan, tragarz dostarcza lub odbiera materiały zgodnie z przydziałem, a drwal pozyskuje drewno w obozie lub produkuje deski w tartaku.
 
 | Wejście | Działanie |
 |---|---|
@@ -196,6 +200,10 @@ Jednostki bez rozkazów wykonują przydzielone obowiązki. Bezpośredni rozkaz g
 
 ## 7. Budownictwo i osadnictwo
 
+[Z, DOC] D04–D06. Budynek można modernizować bez wyburzenia. Dobudówki rozszerzają jego funkcje. Ciosany kamień, cegły, dachówki i materiały premium pozwalają podnosić standard. Domy wyższych poziomów mają większe wymagania estetyczne. Liczba poziomów pozostaje otwarta. Zob. [BUILDING_DESIGN.md](BUILDING_DESIGN.md) §1–4 i §8–9.
+
+[Z] D13, PRD-06. Mistrz budowy może zaoszczędzić część dostarczonych materiałów. Niewykorzystany zapas pozostaje na placu do odbioru. Zespół rozlicza go raz. Progi i sposób obliczenia są otwarte.
+
 Gracz rozmieszcza budynki, wyznacza drogi, pola, strefy magazynowe i miejsca obrony. Proponowany model: teren z ukrytą siatką logiczną, swobodnie wyglądające położenie budynków z przyciąganiem do siatki, obrót skokowy i kontrola dostępności wejścia.
 
 Budowa przebiega etapowo: wybór lokalizacji → zatwierdzenie planu → dostarczenie materiałów → praca budowniczego → uruchomienie. Budynek nie powstaje bez wymaganych materiałów. Plan można anulować, a niedostarczone materiały pozostają w magazynie; już dostarczone odzyskuje się poprzez transport. Reguła odzysku materiałów użytych do budowy zostanie ustalona przy balansowaniu.
@@ -217,6 +225,8 @@ Budynki mają miejsce pracy, wejście, ograniczone bufory wejściowe i wyjściow
 
 ### 8.1. Zasady
 
+[Z] D03, [PRODUCTION_DESIGN.md](PRODUCTION_DESIGN.md) §1. Drwal pozyskuje drewno (`wood`). Tartak przerabia je na deski (`plank`). Oba towary mają osobne zapasy i rezerwacje. Drewno, węgiel drzewny i węgiel kamienny są paliwami. Każda receptura określa dopuszczalne paliwa. §8.5 podaje liczby robocze, bez ustalania przelicznika dawnych zapasów.
+
 Wszystkie fizyczne towary są przypisane do lokalizacji: złoża, budynku, magazynu, ekwipunku jednostki lub transportu. Globalny licznik prezentuje agregat, ale nie jest magazynem. Po rezerwacji surowca przez zadanie transportowe nie może on zostać przydzielony drugiemu zadaniu. Przeniesienie materiałów jest zmianą właściciela/lokalizacji, nie tworzeniem kopii.
 
 Produkcja działa na recepturach opisujących wejścia, wyjścia, czas pracy, stanowisko, wymagania zawodowe i pojemność buforów. Cykl rozpoczyna się po rezerwacji wejść i miejsca na wynik; w trakcie pracy wejścia są niedostępne dla innych zadań, a na końcu zostają zużyte i powstaje produkt. Przerwanie cyklu zwalnia rezerwacje lub zachowuje postęp zgodnie z regułą receptury; MVP zwalnia rezerwację i resetuje postęp bez duplikacji.
@@ -225,10 +235,10 @@ Produkcja działa na recepturach opisujących wejścia, wyjścia, czas pracy, st
 
 | Branża | Przepływ |
 |---|---|
-| Drewno | Drwal → kłody → tartak → deski → budowa / warsztat |
+| Drewno | Drwal → drewno → tartak → deski → budowa / warsztat |
 | Żywność | Pole → zboże → młyn → mąka → piekarnia → chleb → konsumpcja |
 | Metalurgia | Kopalnia → ruda; drewno → węgiel drzewny; ruda + paliwo → huta → żelazo → kuźnia |
-| Zbrojenia | Deski + żelazo → włócznie; deski + skóra + żelazo → tarcze |
+| Zbrojenia | Drewno + żelazo → włócznie; drewno + skóra + żelazo → tarcze |
 | Włókiennictwo | Len → przędza → tkanina → ubrania / przeszywanice |
 | Łowiectwo | Zwierzyna → mięso + surowe skóry → garbarnia → skóra |
 | Budownictwo | Kamień + deski; glina → cegły (opcjonalnie dla wybranych budynków) |
@@ -247,6 +257,10 @@ Przykładowo mąkę do piekarni przynosi jej tragarz lub, przy braku przydziału
 
 ### 8.4. Sterowanie gospodarką
 
+[Z, DOC] D01–D02. Środek transportu tragarza stanowi mobilny magazyn. Dla każdego towaru magazyn ma jedną z polityk „Przyjmuj”, „Nie przyjmuj”, „Pozyskaj” lub „Pozbądź się”. Gracz osobno decyduje, czy towar wolno dostarczać do konsumpcji.
+
+[Z, DOC] D07–D12. Stragany na placu targowym i punkty sprzedaży warsztatów rozprowadzają towary. Dom zaopatrują kobiety i dzieci, przydzielony tragarz lub domokrążca. Mieszkańcy preferują posiłek w domu. Karczma sprzyja kontaktom społecznym. Dieta obejmuje sześć kategorii, wymaga wody i zbóż. Dobra luksusowe podnoszą poprawną dietę łącznie o jeden poziom, najwyżej do 6. Zob. [ECONOMY_DESIGN.md](ECONOMY_DESIGN.md) §6.6 i §11.
+
 Gracz wybiera recepturę i priorytet, przypisuje pracowników, ustala docelowy zapas i może wstrzymać produkcję. Docelowy zapas obejmuje gotowe produkty w dostępnych magazynach oraz zarezerwowany wynik produkcji, żeby nie uruchamiać nadmiernej liczby cykli. Towary zablokowane na potrzeby kontraktów lub transportu są widoczne osobno.
 
 Proponowane poziomy priorytetu: niski, normalny, wysoki, pilny. Wśród zadań tego samego priorytetu system preferuje starsze zadania i sensowną odległość. Produkcja, która nie ma wejść lub miejsca na wynik, nie blokuje innych dostępnych prac.
@@ -257,15 +271,15 @@ Jednostki są umowne, a czas podany w minutach symulacji. Receptury mają służ
 
 | Stanowisko | Wejście | Wyjście | Czas |
 |---|---|---|---:|
-| Obóz drwali | Dostępne drzewo | 2 kłody | 10 min |
-| Tartak | 2 kłody | 4 deski | 10 min |
+| Obóz drwali | Dostępne drzewo | 2 drewna | 10 min |
+| Tartak | 2 drewna | 4 deski | 10 min |
 | Pole | Dojrzała uprawa | 4 zboża | 20 min zbioru |
 | Młyn | 4 zboża | 4 mąki | 10 min |
 | Piekarnia | 2 mąki | 4 chleby | 10 min |
 | Kopalnia | Dostępne złoże | 2 rudy | 15 min |
-| Węglarz | 2 kłody | 2 węgle drzewne | 10 min |
-| Huta | 2 rudy + 1 węgiel | 2 żelaza | 20 min |
-| Kuźnia | 1 deska + 1 żelazo | 1 włócznia | 15 min |
+| Węglarz | 2 drewna | 2 węgle drzewne | 10 min |
+| Huta | 2 rudy + 1 węgiel drzewny | 2 żelaza | 20 min |
+| Kuźnia | 1 drewno + 1 żelazo | 1 włócznia | 15 min |
 
 W MVP woda i opał piekarni są abstrahowane. Pole jest odnawialnym źródłem zboża z prostym czasem odrostu; nasiona, sezonowość, żyzność, zaawansowane paliwa i zużycie narzędzi są późniejsze. Roboczo 1 chleb pokrywa dzienną potrzebę jednej postaci; zapasy początkowe i długość doby należy skalibrować z czasem transportu, wzrostem upraw i tempem gry. Zasady zużycia żywności powinny być jednakowe niezależnie od prędkości symulacji.
 
@@ -315,6 +329,8 @@ Przykładowy model do testów: obrażenia bazowe × modyfikator wyszkolenia × m
 Morale i zmęczenie ograniczają zdolność oddziałów do długiej walki. MVP: prosty wskaźnik morale oddziału reagujący na straty; niski poziom może wywołać odwrót. Docelowo uwzględnia obecność dowódcy, zaopatrzenie, zmęczenie, zwycięstwa, straty i oskrzydlenie. Efekty dowódców nie mogą zastępować wyszkolenia ani wyposażenia. Zaawansowane rany, medycyna pola walki i bitwy oblężnicze są późniejsze.
 
 ## 10. RPG, zadania i progresja
+
+[Z, DOC] D18. Wybrane profesje mogą przyjąć zamówienie specjalne od poziomu 75 w odpowiedniej umiejętności i po spełnieniu wymagań receptury. Gracz wybiera przedmiot i może dodać składniki specjalne. Wykonawca tworzy indywidualny egzemplarz o większej wartości i losowanych premiach. Zob. [RPG_DESIGN.md](RPG_DESIGN.md) §1–4.
 
 ### 10.1. Drużyna
 
@@ -419,11 +435,11 @@ MVP ma udowodnić działanie jednej kompletnej pętli RPG–gospodarka–walka. 
 
 ### 15.1. Minimalny zestaw budynków i danych
 
-Magazyn, chata, obóz drwali, tartak, pole/gospodarstwo, młyn, piekarnia, kopalnia, węglarz, huta, kuźnia, punkt handlowy. Plac ćwiczeń może początkowo być strefą zamiast budynku. Młynarz, piekarz, drwal, rolnik, górnik, rzemieślnik, tragarz, budowniczy i wojownik mogą dzielić wspólny system przydziału; rzemieślnik obsługuje tartak, hutę, węglarnię lub kuźnię zależnie od stanowiska.
+Magazyn, chata, obóz drwali, tartak, pole/gospodarstwo, młyn, piekarnia, kopalnia, węglarz, huta, kuźnia, punkt handlowy. Plac ćwiczeń może początkowo być strefą zamiast budynku. Młynarz, piekarz, drwal, rolnik, górnik, rzemieślnik, tragarz, budowniczy i wojownik mogą dzielić wspólny system przydziału; rzemieślnik obsługuje hutę lub węglarnię, a kowal pracuje w kuźni.
 
-Towary minimalne: kłody, deski, zboże, mąka, chleb, ruda, węgiel drzewny, żelazo, włócznia, tarcza, broń jednoręczna, łuk, pancerz. Tarcze, łuki, miecze i pancerze dostępne z zapasu startowego lub handlu; ich własne receptury poza podstawowym MVP. Waluta jako licznik niefizyczny.
+Towary minimalne: drewno, deski, zboże, mąka, chleb, ruda, węgiel drzewny, żelazo, włócznia, tarcza, broń jednoręczna, łuk, pancerz. Tarcze, łuki, miecze i pancerze dostępne z zapasu startowego lub handlu; ich własne receptury poza podstawowym MVP. Waluta jako licznik niefizyczny.
 
-Start testowy: bohater, dwóch towarzyszy, dwunastu osadników; magazyn, chata i początkowy zapas drewna, desek, żywności oraz kilku kompletów wyposażenia. Reszta branż wymaga rozbudowy. Współczynniki produkcji i zapas początkowy ustalać tak, by głód nie kończył pierwszego testu przed uruchomieniem piekarni.
+Start testowy: bohater, dwóch towarzyszy, dwunastu osadników; magazyn, chata i początkowy zapas drewna, żywności oraz kilku kompletów wyposażenia. Reszta branż wymaga rozbudowy. Współczynniki produkcji i zapas początkowy ustalać tak, by głód nie kończył pierwszego testu przed uruchomieniem piekarni.
 
 ### 15.2. Kryteria akceptacji MVP
 

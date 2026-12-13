@@ -67,6 +67,8 @@ func can_serve(unit: State.CharacterState, destination: int) -> bool:
 	if unit.profession_id == &"carrier":
 		return true
 	var site: State.BuildingState = _world.buildings.get(destination)
+	if unit.profession_id in [&"craftsman", &"woodcutter"] and site != null and site.stage == &"operational":
+		return not _world.assigned_workers.get(destination, {}).values().has(&"carrier")
 	return unit.profession_id == &"builder" and site != null and site.stage == &"waiting_materials"
 
 

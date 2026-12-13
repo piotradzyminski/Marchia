@@ -1,10 +1,10 @@
 # MARCHIA — CHARACTER DESIGN
 
-**Wersja:** 0.2  
+**Wersja:** 0.3  
 **Data:** 2026-12-13  
 **Status:** model projektowy zatwierdzony przez właściciela; szczegóły balansu i implementacji do walidacji  
 **Lokalizacja:** główny katalog repozytorium, obok `GDD.md`  
-**Dokumenty powiązane:** `GDD.md`, `TDD.md`, `AGENTS.md`, `ROADMAP.md`, `ART_DIRECTION.md` (v0.1), `ECONOMY_DESIGN.md` (v0.1)
+**Dokumenty powiązane:** `GDD.md`, `TDD.md`, `AGENTS.md`, `ROADMAP.md`, `ART_DIRECTION.md` (v0.1), `ECONOMY_DESIGN.md` (v0.2), `PRODUCTION_DESIGN.md`, `BUILDING_DESIGN.md`, `RPG_DESIGN.md`, `INTEGRATION.md`
 
 ## 0. Kontrakt dokumentu
 
@@ -16,7 +16,7 @@ Dokument uszczegóławia wspólny model postaci Marchii: mieszkańców, protagon
 - **[P]** — proponowana reguła szczegółowa, liczba, struktura lub rozwiązanie do walidacji; nie jest dodatkowym zatwierdzonym wymaganiem.
 - **[OPEN]** — decyzja wciąż otwarta.
 
-W sprawach projektowych dotyczących postaci niniejszy dokument rejestruje nowsze decyzje właściciela względem GDD v0.1. TDD pozostaje źródłem kontraktów technicznych, ROADMAP wyznacza kolejność implementacji, a AGENTS zasady pracy agenta. W razie konfliktu Codex wskazuje go i nie zmienia architektury ani zakresu MVP bez uzgodnienia. Dokumenty bazowe nie zostały automatycznie zmodyfikowane. Wersja 0.2 uwzględnia dodatkowe zatwierdzone decyzje logistyczne LOG-Z01–04 oraz LOG04. Szczegóły gospodarcze, rezerwacje i otwarte propozycje opisuje `ECONOMY_DESIGN.md`.
+W sprawach projektowych dotyczących postaci niniejszy dokument rejestruje nowsze decyzje właściciela względem GDD v0.1. TDD pozostaje źródłem kontraktów technicznych, ROADMAP wyznacza kolejność implementacji, a AGENTS zasady pracy agenta. W razie konfliktu Codex wskazuje go i nie zmienia architektury ani zakresu MVP bez uzgodnienia. Dokumenty bazowe nie zostały automatycznie zmodyfikowane. Wersja 0.3 zachowuje decyzje CH01–CH18, LOG-Z01–04 oraz LOG04 i integruje decyzje CHR-A01–08 z 13 grudnia 2026 r. Identyfikatory CHR-A zachowano dla zgodności z rejestrem INTEGRATION. Współpraca, kwalifikacje, malejące tempo EXP i wpływ biegłości są zatwierdzonymi kierunkami; szczegóły MVP wymagają synchronizacji ROADMAP. Szczegóły gospodarcze, rezerwacje i otwarte propozycje opisuje `ECONOMY_DESIGN.md`.
 
 ## 1. Wizja i filary
 
@@ -67,6 +67,19 @@ Dodatkowe decyzje zatwierdzone 13 grudnia 2026 r. (identyfikatory zgodne z ECONO
 | LOG-Z03 | Tragarz warsztatu lub budowy zaopatruje własne miejsce pracy. | M3 |
 | LOG-Z04 | Warsztat bez tragarza zaopatrują jego rzemieślnicy. | M3 |
 | LOG04 | Bazowy udźwig surowców wynosi `floor(STR / 4)` jednostek. | M3 |
+
+Dodatkowe decyzje [Z] (identyfikatory zachowane z aneksu, który został włączony do niniejszego dokumentu):
+
+| ID | Decyzja | Sekcja / etap |
+|---|---|---|
+| CHR-A01 | Biegłość wpływa na szybkość i jakość pracy; najlepsi budowniczowie odzyskują materiały. | §9.1; balans [P] |
+| CHR-A02 | Tempo zdobywania EXP maleje wraz z biegłością. | §4.3; pełny balans DOC |
+| CHR-A03 | Nauczyciel od 50 w danej umiejętności może mieć ucznia z premią podczas wspólnej pracy. | §4.4 DOC |
+| CHR-A04 | Wybrane zadania, np. budowa, dopuszczają współpracę przyspieszającą postęp. | §8.6; zakres MVP do uzgodnienia |
+| CHR-A05 | Receptury wymagają kwalifikacji; kowalstwo i płatnerstwo są odrębne. Zamówienia specjalne od 75 w wybranych profesjach. | §4.5; RPG_DESIGN DOC |
+| CHR-A06 | Utrata lub mobilizacja specjalisty ogranicza możliwości produkcyjne osady. | §12.2 |
+| CHR-A07 | Dom preferowanym miejscem posiłku; karczma alternatywą z premiami społecznymi. | §5.4 DOC |
+| CHR-A08 | Dom zaopatrują kobiety i dzieci, przydzielony tragarz lub domokrążca. | §7.3 DOC |
 
 ## 3. Tożsamość i model mieszkańca
 
@@ -132,9 +145,9 @@ Wartość bazowa opisuje predyspozycje, wartość efektywna uwzględnia wiek, st
 | Wojskowe | Dyscyplina, dowodzenie, jazda konna |
 | Wydobywcze | Drwalstwo, górnictwo, kamieniarstwo |
 | Rolnicze | Rolnictwo, hodowla, łowiectwo, rybołówstwo |
-| Rzemieślnicze | Kowalstwo, stolarstwo, garbarstwo, tkactwo |
+| Rzemieślnicze | Kowalstwo, płatnerstwo, stolarstwo, garbarstwo, tkactwo |
 | Produkcyjne | Młynarstwo, piekarstwo, gotowanie, piwowarstwo |
-| Społeczne | Handel, perswazja, zarządzanie |
+| Społeczne | Handel, perswazja, zarządzanie; domokrążcy jako profesja dystrybucyjna |
 | Specjalistyczne | Medycyna, alchemia, budownictwo |
 | Survivalowe | Tropienie, skradanie, orientacja w terenie |
 
@@ -161,13 +174,56 @@ Reguły integralności progresji:
 - Anulowane zadanie nie daje nagrody za ukończenie. Jeśli za pracę częściową przewidziano XP, rozlicza się ją tylko raz, według wykonanej pracy.
 - Ponowny odczyt zapisu nie może powtórzyć nagrody za już rozliczone wydarzenie.
 - Praktyka musi wymagać czasu lub zasobów; nie premiować zapętlonego przełączania ról ani bezkosztowych działań.
-- Wyższa biegłość powinna mieć malejące tempo wzrostu [P], by zachować znaczenie specjalistów.
+- Wyższa biegłość ma malejące tempo zdobywania EXP [Z, CHR-A02], by zachować znaczenie specjalistów.
 
 [MVP] Podstawowy zapis umiejętności i doświadczenia; poziomy i talenty poza minimalnym zakresem M4, chyba że osobno zatwierdzono ich wdrożenie.
 
-### 4.4. Nauka i mistrz–uczeń [DOC]
+#### CHR-A02 — krzywa EXP
 
-Uczeń może zdobywać doświadczenie przez praktykę lub szkolenie u mistrza. [P] Szkolenie zajmuje czas obu osób, miejsce pracy i — jeśli potrzebne — materiały treningowe. Przyspiesza naukę, ale nie kopiuje całej umiejętności mistrza. Mistrz nie realizuje w tej samej chwili pełnej produkcji i odrębnego szkolenia. Relacja nauczyciel–uczeń może przetrwać zmianę zawodu. Śmierć mistrza nie usuwa nabytych umiejętności uczniów.
+Im wyższa biegłość, tym wolniej zdobywane jest doświadczenie w danej umiejętności. Początkujący pracownik rozwija się szybciej niż mistrz, a osiągnięcie poziomu 100 wymaga znacznie więcej praktyki.
+
+[P] Robocze mnożniki:
+
+| Poziom | Mnożnik EXP |
+|---:|---:|
+| 0–9 | 2,00 |
+| 10–24 | 1,50 |
+| 25–49 | 1,00 |
+| 50–74 | 0,65 |
+| 75–94 | 0,30 |
+| 95–99 | 0,10 |
+| 100 | 0,00 |
+
+`EXP = bazowe_EXP_za_pracę × mnożnik_biegłości × mnożnik_szkolenia`
+
+[P] Utrzymywać ułamkowe doświadczenie lub użyć skalowanych liczb całkowitych; nie tracić małych porcji EXP przez zaokrąglanie każdej czynności. Przyznawać doświadczenie za realną wykonaną pracę, nie za bezczynne przypisanie do stanowiska. Nie mnożyć całego doświadczenia za zadanie przez liczbę uczestników: bazowe EXP każdego uczestnika wynika z jego aktywności. Szczegółowa krzywa progów EXP, wpływ atrybutów i tempo kalendarza są otwarte.
+
+### 4.4. Nauka i mistrz–uczeń [Z, DOC] — CHR-A03
+
+Od poziomu 50 w konkretnej umiejętności pracownik może otrzymać ucznia. Uczeń dostaje premię podczas wspólnego wykonywania zawodu. Relacja dotyczy konkretnej umiejętności, a nie wszystkich profesji nauczyciela.
+
+[P] Premia interpretowana jako dodatkowy EXP, zgodnie z wcześniejszą propozycją. Ewentualna osobna premia do bieżącej szybkości lub jakości pracy ucznia wymaga decyzji.
+
+| Biegłość nauczyciela | Premia EXP ucznia [P] |
+|---:|---:|
+| 50–59 | +20% |
+| 60–69 | +30% |
+| 70–79 | +40% |
+| 80–89 | +50% |
+| 90–99 | +75% |
+| 100 | +100% |
+
+Przykład: nauczyciel 92, uczeń 20, bazowe EXP 10: `10 × 1,50 × 1,75 = 26,25 EXP`; bez nauczyciela 15 EXP.
+
+[P] Jeden uczeń na nauczyciela w pierwszej implementacji; para pracuje przy tym samym zadaniu lub kompatybilnym stanowisku. Nie naliczać premii podczas nieobecności, odpoczynku, transportu niezwiązanego z nauką ani mobilizacji nauczyciela. Uczeń zachowuje wiedzę po utracie nauczyciela. Po zrównaniu poziomu uczeń przestaje korzystać z jego bonusu; nadal może uczyć się samodzielnie. Pomoc przy recepturze ponad kwalifikacje ucznia możliwa pod nadzorem uprawnionego nauczyciela, jeżeli receptura to dopuszcza (propozycja). Uczeń nie może sam kontynuować niedostępnej receptury po odejściu nauczyciela.
+
+[P] Odrębne ćwiczenia szkoleniowe mogą wymagać czasu obu osób, stanowiska i materiałów treningowych. Wspólna produkcja to jedno zadanie, nie równoległa pełna produkcja i odrębne szkolenie; relacja może zostać zachowana po zmianie zawodu, ale premia wymaga wspólnej pracy w odpowiednim fachu.
+
+### 4.5. Kwalifikacje zawodowe [Z] — CHR-A05
+
+Receptura lub czynność może mieć minimalny poziom umiejętności. Początkujący kowal wykonuje podkowy, narzędzia i topory, lecz nie miecze ani zaawansowaną broń. Samo wyposażenie warsztatu nie zastępuje kwalifikacji. Kowal i płatnerz są odrębnymi profesjami i umiejętnościami. Katalog oraz progi robocze znajdują się w `PRODUCTION_DESIGN.md`.
+
+Odblokowanie receptury nie gwarantuje wysokiej jakości wyrobu. Wydajność, kwalifikacja i jakość są niezależnymi aspektami umiejętności. Zamówienia specjalne od 75 w uprawnionych profesjach są opisane w `RPG_DESIGN.md`.
 
 ## 5. Potrzeby, kondycja i codzienne życie
 
@@ -189,7 +245,7 @@ Uczeń może zdobywać doświadczenie przez praktykę lub szkolenie u mistrza. [
 | Rozrywka | Karczma, odpoczynek, święta | Niezadowolenie | DOC |
 | Duchowość | Obrzędy i miejsca kultu | Gorsze samopoczucie | DOC |
 
-Przykładowa pętla potrzeby: spadek sytości → sprawdzenie własnego ekwipunku → zarezerwowanie żywności w dostępnym magazynie → fizyczne pobranie → konsumpcja → powrót do zajęcia. Jeśli brak zapasu lub trasy, postać wyświetla przyczynę i ponawia próbę po zmianie warunków lub upływie kontrolowanego interwału. Nie tworzy chleba z powietrza.
+[MVP] Przykładowa uproszczona pętla potrzeby (przed wdrożeniem domów i karczm; docelowo obowiązuje §5.4): spadek sytości → sprawdzenie własnego ekwipunku → zarezerwowanie żywności w dostępnym magazynie → fizyczne pobranie → konsumpcja → powrót do zajęcia. Jeśli brak zapasu lub trasy, postać wyświetla przyczynę i ponawia próbę po zmianie warunków lub upływie kontrolowanego interwału. Nie tworzy chleba z powietrza.
 
 [P] Progi potrzeb: normalna 61–100, obniżona 31–60, pilna 11–30, krytyczna 0–10. Próg powrotu do pracy powinien być wyższy od progu przerwania (histereza), aby uniknąć ciągłego przełączania. Wartości wymagają playtestów. W MVP niedobór żywności obniża wydajność, nie powoduje natychmiastowej śmierci; szczegółowe skutki długotrwałego głodu są DOC.
 
@@ -202,6 +258,14 @@ Nie implementować osobnego zegara dla każdego mieszkańca. Harmonogram, potrze
 ### 5.3. Morale, zadowolenie i lojalność
 
 Rozróżniać trzy pojęcia: krótkoterminowe morale (strach, wynik walki, wsparcie grupy), długoterminowe zadowolenie (warunki życia) i lojalność (stosunek do władcy, osady lub frakcji). W MVP morale bojowe pozostaje w zakresie M4. Pełny system społeczny jest DOC. Nie używać jednej wartości jako uniwersalnego zamiennika wszystkich trzech.
+
+### 5.4. Konsumpcja w domu i karczmie [Z, DOC] — CHR-A07
+
+Dom to preferowane miejsce posiłku. Działająca karczma jest alternatywnym miejscem zaspokojenia głodu i okazją do socjalizacji oraz zwiększenia zadowolenia. W domu posiłek jest wydajniejszy i zapewnia dłuższą sytość. Karczma skraca drogę, kiedy mieszkaniec pracuje lub przebywa daleko od domu.
+
+[P] Decyzja autonomiczna: po przekroczeniu progu głodu sprawdzić dostępność domowego posiłku i działających karczm; preferować dom, a karczmę wybrać przy odpowiedniej oszczędności czasu, braku domowych zapasów, pilnym głodzie lub potrzebie społecznej. Jeśli żadna opcja nie jest dostępna, zgłosić niezaspokojony głód, zamiast tworzyć jedzenie. Progi i wagi wymagają balansu. Rezerwować porcję i ewentualne miejsce przed podróżą, aby wiele osób nie konsumowało tej samej żywności. Po zmianie dostępności ponownie zaplanować zadanie. Po posiłku wrócić do pracy zgodnie z dotychczasową logiką harmonogramu.
+
+[P] Sytość: dom = 1,00 bazowego efektu, karczma = 0,75. Karczma może zwiększać potrzeby społeczne w pozytywnym kierunku oraz zadowolenie i relacje. Konkretne wartości nie są zatwierdzone. Nie przyznawać bonusu z samego wejścia do nieczynnej karczmy.
 
 ## 6. Osobowość i relacje [DOC]
 
@@ -251,6 +315,12 @@ Gospodarstwo domowe to grupa mieszkająca razem, niekoniecznie wyłącznie krewn
 Kanały wzrostu: narodziny, migracja oraz rekrutacja istniejących osób. Narodziny tworzą nową tożsamość; migracja i rekrutacja przenoszą istniejącą, chyba że na granicy świata generator tworzy jawnie nowego przybysza. Odpływ ludności obejmuje śmierć i emigrację. Rekrutacja człowieka z innej osady wpływa na jej populację, jeśli był tam rezydentem.
 
 [P] Decyzje migracyjne uwzględniają mieszkania, dostęp do żywności, bezpieczeństwo, zatrudnienie i reputację. Nie gwarantować przyrostu ludności za samo wybudowanie domu. Kontrola tempa wzrostu musi zapobiegać nieczytelnej eksplozji populacji. 50–200 to docelowa skala głównej osady, a nie sztywny limit biologiczny; zachowanie powyżej 200 osób wymaga odrębnej decyzji wydajnościowej i balansowej.
+
+#### CHR-A08 — zaopatrzenie i standard gospodarstwa
+
+Kobiety i dzieci mogą wykonywać zaopatrzenie własnego domu; alternatywnie dom obsługuje przydzielony tragarz lub domokrążca. Praca domowa ma rzeczywisty koszt czasu i wymaga dostępu do towarów. Dzieci muszą mieścić się w dozwolonej grupie wiekowej (próg otwarty). Nie oznacza to ograniczenia innych profesji kobiet ani automatycznego zatrudnienia wszystkich dzieci.
+
+Domownicy korzystają ze wspólnych zapasów. Im wyższy standard domu, tym większe wymagania dotyczące jakości i różnorodności diety, wyposażenia oraz otoczenia. Szczegóły: `ECONOMY_DESIGN.md` i `BUILDING_DESIGN.md`.
 
 ### 7.4. Dziedziczenie
 
@@ -317,11 +387,27 @@ Tragarz jest jedną profesją; jego aktualne miejsce pracy determinuje funkcję 
 
 Nieobecność tragarza nadal przypisanego do warsztatu nie jest automatycznie równoznaczna z brakiem tragarza. Czasowe przejęcie transportu przez rzemieślnika w takiej sytuacji pozostaje [P] (LOG12). Nadrzędne priorytety decyzji i bezpieczna obsługa posiadanego ładunku pozostają zgodne z §8.2–8.4. Jedna postać nie może naliczać pracy produkcyjnej podczas kursu.
 
+### 8.6. Praca zespołowa [Z] — CHR-A04
+
+Wybrane czynności, w szczególności budowanie, mogą być wykonywane jednocześnie przez kilka osób. Każdy dodatkowy pracownik zwiększa tempo realizacji zadania. Użytkownik podał 15% jako przykładową premię; nie jest to finalny balans.
+
+[P] Model addytywny z pracownikiem prowadzącym:
+
+```text
+szybkość = baza × (wydajność_prowadzącego + 0,15 × suma(wydajność_pomocników))
+```
+
+Przy identycznej biegłości i wydajności 1,00: 1 pracownik = 100%, 2 = 115%, 3 = 130%, 5 = 160%, 8 = 205%. Czas zadania = ilość pracy / szybkość. Przykład: fachowiec 1,20 jako dodatkowy budowniczy dodaje 18 punktów procentowych bazowego tempa; niedoświadczony 0,70 dodaje 10,5.
+
+[P] Uwzględniać jedynie osoby, które są na miejscu i wykonują właściwą pracę. Dostarczanie materiałów, posiłek czy odpoczynek nie liczą się jako aktywny postęp budowy. Limit stanowisk zależy od zadania i budynku. Pracownik ma nadal jedno aktywne zadanie; wiele osób może dzielić identyfikator wspólnego zadania, bez wielu niezależnych instancji produkcji tego samego przedmiotu.
+
+Kandydaci [P]: rozbiórka, naprawa, żniwa, górnictwo, wycinka dużych drzew, obróbka dużych bloków i załadunek pojazdów. Kowalstwo może dopuszczać pomocnika/ucznia; precyzyjne jubilerstwo może pozostać indywidualne. Nie stosować automatycznie 15% do wszystkich profesji.
+
 ## 9. Gospodarka mieszkańca
 
 ### 9.1. Profesje i wydajność
 
-Docelowo 25–40 zawodów, w MVP 8–10 (możliwe łączenie funkcji). Przykładowe rodziny: rolnicy, drwale, górnicy, kamieniarze, tragarze, budowniczowie, młynarze, piekarze, węglarze, hutnicy, kowale, stolarze, garbarze, tkacze, kupcy, medycy i zarządcy. Faktyczna lista i wymagania receptur wynikają z GDD i contentu.
+Docelowo 25–40 zawodów, w MVP 8–10 (możliwe łączenie funkcji). Przykładowe rodziny: rolnicy, drwale, górnicy, kamieniarze, tragarze, budowniczowie, młynarze, piekarze, węglarze, hutnicy, kowale, płatnerze, stolarze, garbarze, tkacze, kupcy, medycy i zarządcy. Faktyczna lista i wymagania receptur wynikają z GDD i contentu.
 
 [P] Wydajność pracy jest wynikiem bazowej wartości profesji, dopasowanej umiejętności, narzędzi, kondycji i warunków stanowiska. Przykładowy model do kalibracji:
 
@@ -331,7 +417,28 @@ postęp = czas_rzeczywistej_pracy × wydajność_bazowa
         × modyfikator_kondycji × modyfikator_stanowiska
 ```
 
-Brak materiałów, stanowiska, wymaganych narzędzi lub miejsca na wynik oznacza blokadę cyklu zgodnie z recepturą, nie produkcję z niższą wydajnością bez wejścia. Praca jest naliczana tylko w czasie faktycznego wykonywania zadania; droga do pracy i transport pozostają osobnymi czynnościami. Rozwinięty kowal może poprawiać jakość lub tempo wytwarzania, lecz szczegółowy wpływ biegłości na oba parametry jest do balansu. Tragarz zwiększa rzeczywistą wydajność warsztatu przez przejęcie kursów, a nie przez automatyczny bonus procentowy. Wyższe STR zwiększa wielkość partii surowców zgodnie z §10.1; nie przesądza samo o tempie pracy rzemieślniczej.
+Brak materiałów, stanowiska, wymaganych narzędzi lub miejsca na wynik oznacza blokadę cyklu zgodnie z recepturą, nie produkcję z niższą wydajnością bez wejścia. Praca jest naliczana tylko w czasie faktycznego wykonywania zadania; droga do pracy i transport pozostają osobnymi czynnościami. [Z] Biegłość zawodowa wpływa na szybkość i jakość pracy; szczegółowe mnożniki i reguły jakości pozostają do balansu. Wymagania receptur: §4.5. Tragarz zwiększa rzeczywistą wydajność warsztatu przez przejęcie kursów, a nie przez automatyczny bonus procentowy. Wyższe STR zwiększa wielkość partii surowców zgodnie z §10.1; nie przesądza samo o tempie pracy rzemieślniczej.
+
+#### CHR-A01 — efekty biegłości
+
+Mieszkaniec rozwija umiejętności poprzez wykonywanie czynności. Umiejętność jest cechą osoby, niezależną od obecnego stanowiska i profesji. Zmiana zawodu, mobilizacja i ponowne zatrudnienie nie kasują nabytej biegłości.
+
+Biegłość ma cztery możliwe skutki: zwiększenie szybkości pracy, poprawa jakości, odblokowanie czynności wymagających kwalifikacji oraz specjalne korzyści profesji na wysokich poziomach. Przykładem ostatniej zasady jest odzyskanie części materiałów budowlanych przez doświadczonego budowniczego.
+
+[P] Skala 0–100 zgodna z wcześniejszym projektem; poniższe wartości są roboczym balansem. Wartości szybkości oznaczają mnożnik tempa, a nie czasu zadania.
+
+| Biegłość | Nazwa | Szybkość [P] | Dodatkowe możliwości |
+|---:|---|---:|---|
+| 0–9 | Niedoświadczony | 0,70 | Podstawy |
+| 10–24 | Uczeń | 0,85 | Podstawy |
+| 25–49 | Czeladnik | 1,00 | Więcej receptur |
+| 50–74 | Fachowiec | 1,20 | Możliwość posiadania ucznia [Z] |
+| 75–94 | Mistrz | 1,40 | Zamówienia specjalne w wybranych profesjach [Z] |
+| 95–100 | Wybitny specjalista | 1,60 | Najwyższa efektywność [P] |
+
+Nie wszystkie profesje muszą otrzymywać te same mnożniki ani bonusy. Udźwig zależy od `floor(STR / 4)`, a nie umiejętności tragarza. Specjalizacja może wpływać na szybkość załadunku.
+
+Odzysk materiałów budowlanych: `PRODUCTION_DESIGN.md` §7 (PRD-06).
 
 ### 9.2. Model centralny i hybrydowy
 
@@ -352,6 +459,8 @@ Przekazanie prawa własności nie jest automatycznym transferem fizycznym. Każd
 Model mieszany własności domów: budynki publiczne lub należące do osady oraz domy prywatne. Właściciel nie musi w nich mieszkać. Gospodarstwo może zajmować lokal bez posiadania go. Pojemność mieszkalna ogranicza liczbę osób mających dostęp do schronienia; brak mieszkania nie oznacza natychmiastowej utraty rezydencji. Zasady przydziału, czynszu, zmiany lokalu i dziedziczenia pozostają otwarte.
 
 Status społeczny wpływa na oczekiwania, dostęp do funkcji i obowiązki, nie zastępuje profesji. Przykładowe statusy do dopracowania: zwykły wolny mieszkaniec, ceniony rzemieślnik, członek drużyny władcy, urzędnik i lokalna elita. Nazewnictwo i hierarchia różnią się między kulturami inspirowanymi Wessex i Rohanem. Dokładna struktura prawna i zasady awansu wymagają osobnego projektu społeczeństwa; nie zakładać automatycznie jednego modelu feudalizmu dla obu kultur.
+
+[Z, DOC] Wyższy standard domu zwiększa wymagania wobec diety, wyposażenia i estetyki otoczenia. Dieta ma maksymalnie sześć tierów, obowiązkowe zboża i wodę; zasady w ECONOMY_DESIGN §11.3. Rozdzielenie fizycznego standardu budynku od bieżącego zadowolenia pozostaje [P]; szczegóły w BUILDING_DESIGN.
 
 ## 10. Ekwipunek, wyposażenie i wygląd
 
@@ -400,6 +509,10 @@ Przeciętna postać z STR 10 przenosi 2 jednostki, wyjątkowo silna z STR 20 prz
 
 W czasie pobrania towar zmienia fizyczną lokalizację ze źródła na ekwipunek transportowy, a następnie na docelowy bufor. Zmiana zawodu, przerwanie dostawy, mobilizacja i śmierć nie mogą usunąć ładunku bez jawnego rozliczenia. Założenie wyposażenia nie tworzy kopii przedmiotu. Wzór STR/4 nie przesądza o przyszłej masie broni, pancerzy, bagażu, wozów ani zwierząt jucznych.
 
+### 10.3. Zamówienia specjalne [Z, DOC]
+
+Wybrane profesje od biegłości 75 mogą realizować zamówienia specjalne: gracz wybiera przedmiot i dodatkowe składniki, gra losuje premie, a wyrób ma wyższą wartość i efekty dla posiadacza. Szczegóły procesu, identyfikacji egzemplarzy, losowania i balansu: RPG_DESIGN. Nie tworzyć kopii po wyposażeniu lub odczycie zapisu.
+
 ## 11. Zdrowie, rany, leczenie i śmierć
 
 [MVP] HP, podstawowe obrażenia, pancerz, morale i śmierć zgodnie z GDD §9.4 i TDD §12. Postać martwa nie pracuje, nie walczy, nie konsumuje i nie może otrzymywać poleceń. Brak wskrzeszenia w bieżącym stanie świata; ręczny odczyt wcześniejszego zapisu pozostaje normalną funkcją gry.
@@ -447,6 +560,12 @@ Status służby, doświadczenie i dowodzenie nie są jednym liniowym drzewem awa
 - Po demobilizacji opuszcza oddział, zwraca przydzielony sprzęt zgodnie z regułami własności, wraca do poprzedniego zawodu i dostępnego stanowiska. Jeśli stanowisko już nie istnieje, szuka nowego przydziału lub jest bezczynna z jawnym powodem.
 
 Czas szkolenia, koszt utrzymania, wynagrodzenie i warunki służby zawodowej będą balansowane oddzielnie. Mobilizacja jest decyzją ekonomiczną: 30 osób powołanych ze stuosobowej osady oznacza nawet 30 mniej dostępnych pracowników, jeśli wszyscy wcześniej wykonywali pracę. Nie oznacza automatycznie zmniejszenia całkowitej produkcji dokładnie o 30%.
+
+#### CHR-A06 — wartość specjalistów
+
+Mieszkaniec o wysokiej sile może być dobrym żołnierzem, ale zarazem niezastąpionym kowalem. Śmierć, zranienie, mobilizacja lub długa nieobecność specjalisty pozbawia osadę jego pracy, a w przypadku braku zastępcy blokuje receptury wymagające jego kwalifikacji. Gracz ma powód, aby chronić rzemieślników i szkolić następców. Nie zapewniać darmowego zastępstwa przez anonimową populację.
+
+[P] UI pokazuje profesję, biegłość oraz dostępność innych kwalifikowanych pracowników podczas wyboru do mobilizacji. Opcjonalne flagi: ochrona przed automatycznym poborem, rezerwa, służba. Ręczne powołanie uprawnionej osoby pozostaje możliwe w granicach wcześniejszych zasad posłuszeństwa i odmowy.
 
 ### 12.3. Formacje i rozwój bojowy
 
@@ -542,6 +661,10 @@ Stosować harmonogram TDD §4.2: planowanie początkowo 5 Hz, potrzeby 1 Hz, ruc
 
 Zapis wersjonowany JSON musi zachowywać wszystkie aktywne elementy stanu danego etapu, m.in. potrzeby, umiejętności, wyposażenie, kolejkę poleceń, przydziały, rezerwacje, postęp pracy, stan oddziału oraz stan losowości. W przyszłości również wiek, gospodarstwa, relacje, prywatny majątek i rany. Indeksy odtwarzalne odbudować, a nie traktować jako równoległe źródło danych. Nie dodawać obowiązkowej funkcji migracji zapisów między wydaniami do MVP poza zakresem TDD, ale każda zmiana schematu musi być jawna i nie może po cichu niszczyć starych zapisów.
 
+### 15.5. Rozszerzenia docelowe [P]
+
+Relacja szkoleniowa przechowuje identyfikatory nauczyciela, ucznia i umiejętności. Zadanie zespołowe ma jeden postęp i wiele slotów uczestników; każdy uczestnik zachowuje jedno aktywne zajęcie. Receptura określa wymagane kwalifikacje. Zapis zachowuje postęp EXP i rozliczone nagrody, członkostwo w zadaniu, relację szkoleniową i zapasy domowe; zamówienie specjalne zachowuje wynik losowania zgodnie z RPG_DESIGN. Nie wdrażać nowych pól przed potrzebnym etapem.
+
 ## 16. Przykład pełnego życia postaci [P]
 
 Ælfric Żelaznoręki, 34 lata, mieszkaniec osady gracza, kowal z biegłością 78, wyszkolony w obsłudze włóczni. Ma rodzinę, gospodarstwo domowe, osobisty majątek i przydział w kuźni. W zwykłym dniu pobiera żywność, idzie do pracy i wykonuje receptury, rozwijając fach. Przydzielony uczeń zdobywa wiedzę podczas szkolenia.
@@ -573,6 +696,8 @@ Nie wprowadza się nowych zadań ani nie zmienia statusów w ROADMAP. Poniższe 
 
 Proponowana kolejność po MVP [P]: najpierw pełna progresja i szkolenie, następnie rozszerzone potrzeby oraz cechy charakteru, relacje i mieszkania, gospodarka osobista, wreszcie demografia i dziedziczenie po ustaleniu kalendarza. Szczegółowe rany koordynować z Combat Design. Każdy etap wymaga odrębnej akceptacji zakresu i kontraktów TDD.
 
+[P] Przy planowaniu M3-06 sprawdzić, czy minimalne kwalifikacje i wydajność wymagają wcześniejszego udostępnienia biegłości niż M4-01. Wspólna budowa i pełna krzywa EXP są kandydatami na rozszerzenie prototypu, nie automatycznym zwiększeniem MVP. Uczniowie, karczmy, pełna dystrybucja, estetyka i zamówienia specjalne pozostają DOC. Szczegółowa integracja w INTEGRATION.md.
+
 ## 18. Kryteria akceptacji systemu postaci
 
 Poniższe kryteria uzupełniają istniejące A01–A15, nie zastępują ich ani nie tworzą nowych bramek dla funkcji po MVP. Identyfikatory `CHR-T` są lokalne dla tego dokumentu.
@@ -602,14 +727,32 @@ Poniższe kryteria uzupełniają istniejące A01–A15, nie zastępują ich ani 
 | CHR-T21 | M3 | Tragarz dostarcza wyłącznie w ramach przypisanego miejsca pracy; budowniczy priorytetowo dostarcza na własną budowę. |
 | CHR-T22 | M3 | Rzemieślnik bez tragarza fizycznie przynosi materiały i nie nalicza produkcji podczas transportu. |
 
-Testy szczegółowe rezerwacji i przepływu zasobów: ECO-T01–ECO-T14 w ECONOMY_DESIGN. Powyższe rozszerzenia nie oznaczają zaliczenia testów ani zmiany statusów ROADMAP.
+Testy szczegółowe rezerwacji i przepływu zasobów: ECO-T01–ECO-T14 i ECO-A-T01–10 w ECONOMY_DESIGN. Powyższe rozszerzenia nie oznaczają zaliczenia testów ani zmiany statusów ROADMAP.
+
+### 18.1. Dodatkowe kryteria CHR-A
+
+| ID | Scenariusz | Oczekiwany wynik |
+|---|---|---|
+| CHR-A-T01 | Ta sama czynność, różna biegłość | Wyższa biegłość wpływa na szybkość/jakość zgodnie z konfiguracją. |
+| CHR-A-T02 | Ta sama praca, poziom 20 i 95 | Poziom 95 zdobywa mniej EXP. |
+| CHR-A-T03 | Nauczyciel 49 i 50 | Możliwość przypisania ucznia od 50 w danej umiejętności. |
+| CHR-A-T04 | Nieobecny nauczyciel | Brak premii za wspólną pracę. |
+| CHR-A-T05 | Dodatkowy aktywny budowniczy | Wzrost tempa; nieobecny pomocnik nie zwiększa tempa. |
+| CHR-A-T06 | Kowal bez kwalifikacji | Brak samodzielnego dostępu do wymagającej receptury. |
+| CHR-A-T07 | Mobilizacja jedynego specjalisty | Praca ustaje, jeśli nikt inny nie spełnia wymagań. |
+| CHR-A-T08 | Dom i karczma | Dom preferowany, karczma możliwa przy spełnieniu warunków; różny efekt sytości. |
+| CHR-A-T09 | Zmiana zawodu / powrót z wojska | Umiejętności postaci zachowane. |
+
+Testy nie zostały wykonane w Godot. Stosować na etapach, na których dana funkcja została wdrożona; nie są nowymi bramkami MVP.
 
 ## 19. Otwarte kwestie i synchronizacja dokumentacji
 
 | Obszar | Następna decyzja |
 |---|---|
 | Czas i demografia | Kalendarz, długość roku, upływ lat oraz tempo narodzin i starzenia |
-| Progresja | Krzywe XP, tempo rozwoju, talenty i wzrost atrybutów |
+| Progresja | Dokładne krzywe EXP (malejące tempo zatwierdzone), mnożniki, talenty i wzrost atrybutów |
+| Szkolenie i praca | Wielkość i rodzaj premii ucznia, limity, progi receptur, wkład zespołu i odzysk materiałów; 50 i 75 są progami zatwierdzonymi |
+| Gospodarstwa i karczmy | Wiek dzieci, wybór miejsca posiłku, sytość, socjalizacja, reguły dostaw i tiery domów |
 | Ekonomia | Wynagrodzenia, ceny, podatki, uprawnienia, zasady własności i spadków |
 | Logistyka | Minimalny udźwig, wpływ wyposażenia i ran na STR/ładunek, czasowe zastępstwo tragarza, zasięg magazynów; pełny rejestr LOG w ECONOMY_DESIGN §15 |
 | Społeczeństwo | Konkretne statusy, hierarchie obu kultur, małżeństwo i gospodarstwa |
@@ -629,7 +772,7 @@ Istotne doprecyzowania względem plików v0.1:
 
 ## 20. Instrukcja dla Codex
 
-Przed zadaniem dotyczącym postaci przeczytaj właściwe sekcje GDD, TDD, AGENTS, ROADMAP i niniejszego dokumentu. Przy logistyce i ekwipunku obowiązkowo przeczytaj ECONOMY_DESIGN §2–7, §14–16. Implementuj wyłącznie funkcje należące do bieżącego zadania. Zachowuj jeden model postaci i istniejące kontrakty dotyczące identyfikatorów, własności stanu, rezerwacji, czasu oraz zapisu. Nie wdrażaj rozbudowanych rodzin, prywatnej gospodarki, cech charakteru i ran jako warunku rozpoczęcia MVP. Nie twórz pustych systemów ani nie zmieniaj działających modułów tylko po to, by od razu odwzorować docelowy schemat. Zgłaszaj konflikty dokumentacji i wyniki testów zgodnie z AGENTS.md.
+Przed zadaniem dotyczącym postaci przeczytaj właściwe sekcje GDD, TDD, AGENTS, ROADMAP i niniejszego dokumentu. Przy logistyce i ekwipunku obowiązkowo przeczytaj ECONOMY_DESIGN §2–7, §14–16; przy konsumpcji i dystrybucji §11–12. Przy produkcji i kwalifikacjach przeczytaj PRODUCTION_DESIGN, przy budynkach BUILDING_DESIGN, przy zamówieniach RPG_DESIGN; sprawdź INTEGRATION. Implementuj wyłącznie funkcje należące do bieżącego zadania. Zachowuj jeden model postaci i istniejące kontrakty dotyczące identyfikatorów, własności stanu, rezerwacji, czasu oraz zapisu. Nie wdrażaj rozbudowanych rodzin, prywatnej gospodarki, cech charakteru i ran jako warunku rozpoczęcia MVP. Nie twórz pustych systemów ani nie zmieniaj działających modułów tylko po to, by od razu odwzorować docelowy schemat. Zgłaszaj konflikty dokumentacji i wyniki testów zgodnie z AGENTS.md.
 
 ## 21. Historia dokumentu
 
@@ -637,3 +780,4 @@ Przed zadaniem dotyczącym postaci przeczytaj właściwe sekcje GDD, TDD, AGENTS
 |---|---|---|
 | 0.1 | 2026-12-13 | Zapis zatwierdzonego modelu CH01–CH18, specyfikacja postaci, rozdzielenie MVP i zakresu docelowego, kontrakty i kryteria testów. |
 | 0.2 | 2026-12-13 | Zatwierdzone zasady lokalnego przydziału tragarzy i samodzielnego zaopatrzenia pracowników, udźwig STR/4, logiczny ekwipunek transportowy, powiązanie z ECONOMY_DESIGN i testy CHR-T20–22. |
+| 0.3 | 2026-12-13 | Scalenie CHR-A01–08: specjalizacja, EXP, nauczyciel od 50, współpraca, kwalifikacje, konsumpcja, zaopatrzenie, zamówienia od 75 i testy CHR-A-T01–09. |

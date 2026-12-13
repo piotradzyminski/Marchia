@@ -7,7 +7,17 @@ const Order := preload("res://scripts/core/command.gd")
 const PLAYER_ID := 1
 const RESIDENT := preload("res://resources/characters/resident.tres")
 
+class ResourceNodeState:
+	var id: int
+	var kind: StringName
+	var remaining: int
+	var reserved_by := 0
+
+
 class BuildingState:
+	var recipe_id: StringName
+	var resource_id := 0
+	var cycle_id := 0
 	var id: int
 	var owner_id: int
 	var def_id: StringName
@@ -71,6 +81,8 @@ class ReservationBundle:
 
 
 class JobState:
+	var recipe_id: StringName
+	var resource_id := 0
 	var id: int
 	var pickup_cell: Vector2i
 	var access_point := Vector2.INF
@@ -135,11 +147,13 @@ class CharacterState:
 var tick := 0
 var next_sequence := 1
 var pending_commands: Array[Order] = []
+var resource_nodes: Dictionary[int, ResourceNodeState] = {}
 var buildings: Dictionary[int, BuildingState] = {}
 var salvage_sites: Dictionary[int, BuildingState] = {}
 var jobs: Dictionary[int, JobState] = {}
 var assigned_workers: Dictionary[int, Dictionary] = {}
 var warehouse_id := 0
+var forest_id := 0
 var recovery_points: Dictionary[int, Vector2] = {}
 var warehouse_access: Vector2i
 var reservations: Dictionary[int, ReservationBundle] = {}

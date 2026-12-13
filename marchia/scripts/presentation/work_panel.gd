@@ -1,0 +1,500 @@
+extends PanelContainer
+
+const Selection := preload("res://scripts/presentation/selection.gd")
+const State := preload("res://scripts/core/world_state.gd")
+const Buildings := preload("res://scripts/buildings/building_system.gd")
+const ROLES := {&"builder": "Budowniczy", &"carrier": "Tragarz", &"woodcutter": "Drwal", &"craftsman": "Rzemieślnik"}
+const HINTS := {&"builder": "Kliknij plan budowy.", &"carrier": "Kliknij magazyn, tartak lub plan.",
+	&"woodcutter": "Kliknij obóz drwali lub tartak.", &"craftsman": "Kliknij tartak."}
+
+const GOLD := Color("ffda91")
+const MINT := Color("8bddca")
+const UNIT_TABS := ["Potrzeby", "Profesja", "Umiejętności", "Informacje"]
+const SITE_TABS := ["Mieszkańcy", "Pracownicy", "Produkcja"]
+const ITEMS := {&"wood": "Drewno", &"plank": "Deski", &"shield": "Tarcza", &"spear": "Włócznia", &"long_spear": "Długa włócznia"}
+const SLOTS := {&"head": "Głowa", &"torso": "Tułów", &"off_hand": "Lewa ręka", &"main_hand": "Prawa ręka", &"legs": "Nogi"}
+
+@onready var selection: Selection = $"../Selection"
+@onready var session := selection.session
+var _title := Label.new()
+var _current := Label.new()
+var _hint := Label.new()
+var _buttons: Dictionary[StringName, Button] = {}
+var _worker := 0
+var _choice: StringName
+var _sequence := 0
+var _error := ""
+var _site_id := 0
+var _ids: Array[int] = []
+var _portraits := GridContainer.new()
+var _site_card := Label.new()
+var _unit_tabs := HBoxContainer.new()
+var _site_tabs := HBoxContainer.new()
+var _pack_tabs := HBoxContainer.new()
+var _store_title := Label.new()
+var _inventory := RichTextLabel.new()
+var _details := RichTextLabel.new()
+var _jobs := VBoxContainer.new()
+var _staff := VBoxContainer.new()
+var _unit_tab := 1
+var _site_tab := 1
+var _pack_tab := 0
+var _members: Dictionary = {}
+var _active_style := StyleBoxFlat.new()
+
+
+func _ready() -> void:
+	var style := StyleBoxFlat.new()
+	style.bg_color = Color("14212cfc")
+	style.border_color = Color("92764d")
+	style.set_border_width_all(1)
+	style.set_corner_radius_all(8)
+	style.set_content_margin_all(10)
+	add_theme_stylebox_override("panel", style)
+	_active_style.bg_color = Color("314852")
+	_active_style.border_color = Color("e4b76a")
+	_active_style.set_border_width_all(1)
+	_active_style.set_corner_radius_all(4)
+	var row := HBoxContainer.new()
+	row.add_theme_constant_override("separation", 8)
+	add_child(row)
+	var selected := _column(row, 156)
+	_header(selected, _title)
+	_portraits.columns = 3
+	_scroll(selected, _portraits)
+	_site_card.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	_site_card.add_theme_font_size_override("font_size", 15)
+	selected.add_child(_site_card)
+	var stock := _column(row, 216)
+	_tabs(stock, _pack_tabs, ["Sloty", "Plecak"])
+	_store_title.text = tr("Magazyn")
+	_header(stock, _store_title)
+	_text(stock, _inventory)
+	var detail := _column(row, 376)
+	detail.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	_tabs(detail, _unit_tabs, UNIT_TABS)
+	_tabs(detail, _site_tabs, SITE_TABS)
+	_text(detail, _details)
+	_scroll(detail, _staff)
+	detail.add_child(_jobs)
+	_jobs.add_theme_constant_override("separation", 3)
+	_current.add_theme_font_size_override("font_size", 14)
+	_jobs.add_child(_current)
+	var grid := GridContainer.new()
+	grid.columns = 2
+	_jobs.add_child(grid)
+	for role: StringName in ROLES:
+		var b := _button(role, tr(ROLES[role]))
+		b.toggle_mode = true
+		b.pressed.connect(_choose.bind(role))
+		grid.add_child(b)
+		_buttons[role] = b
+	var bottom := HBoxContainer.new()
+	_jobs.add_child(bottom)
+	_hint.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	_hint.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	_hint.add_theme_font_size_override("font_size", 13)
+	bottom.add_child(_hint)
+	var clear := _button(&"Unassign", tr("Zwolnij z pracy"))
+	clear.size_flags_horizontal = Control.SIZE_SHRINK_END
+	clear.pressed.connect(_unassign)
+	bottom.add_child(clear)
+	gui_input.connect(selection.on_panel_input)
+	session.world_reset.connect(_reset)
+	_reset()
+
+
+func _column(row: HBoxContainer, width: int) -> VBoxContainer:
+	if row.get_child_count():
+		row.add_child(VSeparator.new())
+	var box := VBoxContainer.new()
+	box.custom_minimum_size.x = width
+	row.add_child(box)
+	return box
+
+
+func _header(box: VBoxContainer, title: Label) -> void:
+	title.add_theme_color_override("font_color", GOLD)
+	title.add_theme_font_size_override("font_size", 15)
+	title.custom_minimum_size.y = 26
+	title.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+	box.add_child(title)
+
+
+func _text(box: VBoxContainer, content: RichTextLabel) -> void:
+	content.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	content.bbcode_enabled = true
+	content.add_theme_font_size_override("normal_font_size", 14)
+	content.gui_input.connect(selection.on_panel_input)
+	box.add_child(content)
+
+
+func _scroll(box: VBoxContainer, list: Control) -> void:
+	var scroll := ScrollContainer.new()
+	scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
+	scroll.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	scroll.gui_input.connect(selection.on_panel_input)
+	box.add_child(scroll)
+	list.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	scroll.add_child(list)
+
+
+func _button(id: StringName, caption: String) -> Button:
+	var b := Button.new()
+	b.name = id
+	b.text = caption
+	b.focus_mode = Control.FOCUS_NONE
+	b.mouse_force_pass_scroll_events = false
+	b.gui_input.connect(selection.on_panel_input)
+	b.add_theme_font_size_override("font_size", 13)
+	b.add_theme_color_override("font_pressed_color", GOLD)
+	b.add_theme_stylebox_override("pressed", _active_style)
+	b.add_theme_stylebox_override("hover_pressed", _active_style)
+	b.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	return b
+
+
+func _tabs(box: VBoxContainer, strip: HBoxContainer, captions: Array) -> void:
+	box.add_child(strip)
+	for i in captions.size():
+		var tab := _button("Tab%d" % i, tr(captions[i]))
+		tab.toggle_mode = true
+		tab.pressed.connect(_switch.bind(strip, i))
+		strip.add_child(tab)
+
+
+func _switch(strip: HBoxContainer, index: int) -> void:
+	if strip == _pack_tabs:
+		_pack_tab = index
+	elif strip == _unit_tabs:
+		_unit_tab = index
+		_choice = &""
+	else:
+		_site_tab = index
+	_details.get_v_scroll_bar().value = 0
+
+
+func _highlight(strip: HBoxContainer, index: int) -> void:
+	for b: Button in strip.get_children():
+		b.set_pressed_no_signal(b.get_index() == index)
+
+
+func _reset() -> void:
+	_ids.clear()
+	_site_id = 0
+	_members.clear()
+	_track(0)
+	hide()
+	session.runner.command_processed.connect(_processed)
+
+
+func _track(id: int) -> void:
+	_worker = id
+	selection.active_id = id
+	_choice = &""
+	_sequence = 0
+	_error = ""
+
+
+func _clear(list: Control) -> void:
+	for child in list.get_children():
+		list.remove_child(child)
+		child.queue_free()
+
+
+func _portraits_for(ids: Array[int]) -> void:
+	_clear(_portraits)
+	for id in ids:
+		var b := _button("Unit%d" % id, str(id))
+		b.toggle_mode = true
+		b.custom_minimum_size = Vector2(43, 52)
+		var view := session.world_view.unit_view(id)
+		var sprite := view.get_child(0) as Sprite3D
+		if sprite:
+			b.icon = sprite.texture
+			b.texture_filter = Control.TEXTURE_FILTER_NEAREST
+			b.expand_icon = true
+		b.pressed.connect(_track.bind(id))
+		_portraits.add_child(b)
+
+
+func _choose(role: StringName) -> void:
+	var plans := $"../Plans"
+	if plans.is_visible_in_tree() and plans.active:
+		plans._stop_placement()
+	_choice = role if _choice != role else &""
+	_error = ""
+
+
+func _unassign() -> void:
+	_choice = &""
+	_submit(&"", 0)
+
+
+func _submit(role: StringName, target: int) -> void:
+	if not selection.selected_ids().has(_worker):
+		return
+	var sequence := session.world.next_sequence
+	var result := session.runner.submit_assignment(_worker, role, target)
+	if result == &"accepted":
+		_sequence = sequence
+		_error = ""
+	else:
+		_error = tr("To miejsce nie pasuje do profesji.")
+
+
+func _processed(sequence: int, result: StringName) -> void:
+	if sequence != _sequence:
+		return
+	_sequence = 0
+	if result == &"accepted":
+		_choice = &""
+		_error = ""
+	else:
+		_error = tr("Miejsce pracy jest niedostępne.")
+
+
+func workplace_at(screen: Vector2) -> int:
+	var camera := selection.rig.camera
+	var hit: Variant = Plane(Vector3.UP, 0.06).intersects_ray(camera.project_ray_origin(screen), camera.project_ray_normal(screen))
+	if hit == null:
+		return 0
+	var cell := session.navigation.world_to_cell(Vector2(hit.x, hit.z))
+	var w := session.world
+	if cell == w.warehouse_access:
+		return w.warehouse_id
+	for site in w.buildings.values():
+		if site.cells.has(cell) or site.entrances.has(cell):
+			return site.id
+	return 0
+
+
+func try_workplace(target: int) -> bool:
+	if not _choice or not selection.selected_ids().has(_worker):
+		return false
+	_submit(_choice, target)
+	return true
+
+
+func _item(id: StringName) -> String:
+	return tr(ITEMS.get(id, String(id))) if id else "—"
+
+
+func _contents(store: State.InventoryState, held: State.JobState = null) -> String:
+	var rows := PackedStringArray()
+	if store != null:
+		for item in store.stacks:
+			var amount := store.stacks[item]
+			if held != null and held.item_id == item:
+				amount -= held.amount
+			if amount > 0:
+				rows.append("%s   × %d" % [_item(item), amount])
+	return "\n".join(rows) if not rows.is_empty() else tr("Pusto")
+
+
+func _equipment(unit: State.CharacterState) -> String:
+	if _pack_tab == 0:
+		var rows := PackedStringArray()
+		for slot in SLOTS:
+			rows.append("[color=#9ac1d5]%s[/color]   %s" % [tr(SLOTS[slot]), _item(unit.equipment.get(slot, &""))])
+		return "\n".join(rows)
+	var held: State.JobState = session.world.jobs.get(unit.recovery_job_id if unit.recovery_job_id else unit.active_job_id)
+	if held != null and not held.loaded:
+		held = null
+	var cargo := "%s   × %d" % [_item(held.item_id), held.amount] if held else "—"
+	return "[color=#9ac1d5]%s[/color]\n%s\n[color=#9ac1d5]%s[/color]\n%s" % [
+		tr("Plecak"), _contents(session.world.inventory(unit.inventory_id), held), tr("Trzymany przedmiot"), cargo]
+
+
+func _storage(id: int, label: String) -> String:
+	var store := session.world.inventory(id)
+	if store == null:
+		return tr("Brak magazynu")
+	var text := "[color=#9ac1d5]%s   %d/%d[/color]\n%s" % [label, store.used_capacity, store.capacity, _contents(store)]
+	if store.reserved_in_capacity:
+		text += "\n" + tr("Miejsce w rezerwacji: %d") % store.reserved_in_capacity
+	for item in store.reserved_out:
+		text += "\n" + tr("Rezerwacja: %s × %d") % [_item(item), store.reserved_out[item]]
+	return text
+
+
+func _staff_list() -> void:
+	var members: Dictionary = session.world.assigned_workers.get(_site_id, {})
+	if _members == members and _staff.get_child_count():
+		return
+	_members = members.duplicate()
+	_clear(_staff)
+	var label := Label.new()
+	label.text = tr("Pracownicy: %d") % members.size()
+	label.add_theme_font_size_override("font_size", 14)
+	_staff.add_child(label)
+	for id: int in members:
+		var line := HBoxContainer.new()
+		_staff.add_child(line)
+		var worker := _button("Worker%d" % id, tr("Mieszkaniec %d · %s") % [id, tr(ROLES[members[id]])])
+		worker.pressed.connect(selection.inspect_worker.bind(id))
+		line.add_child(worker)
+		var remove := _button("Remove%d" % id, tr("Odwołaj"))
+		remove.size_flags_horizontal = Control.SIZE_SHRINK_END
+		remove.pressed.connect(_remove_worker.bind(id))
+		line.add_child(remove)
+	var hint := Label.new()
+	hint.text = tr("Aby dodać pracownika, wybierz go na mapie,\nnastępnie wybierz profesję i kliknij budynek.")
+	hint.add_theme_font_size_override("font_size", 13)
+	hint.modulate = Color("9ed8fa")
+	_staff.add_child(hint)
+
+
+func _remove_worker(id: int) -> void:
+	var unit := session.world.character(id)
+	if unit != null and unit.assignment == _site_id:
+		session.runner.submit_assignment(id, &"")
+
+
+func _production(site: State.BuildingState) -> String:
+	var recipe := session.production.recipe_for(site.id)
+	if recipe == null:
+		return tr("Brak receptury.")
+	var inputs := PackedStringArray()
+	var outputs := PackedStringArray()
+	for item in recipe.inputs:
+		inputs.append("%d × %s" % [recipe.inputs[item], _item(item)])
+	for item in recipe.outputs:
+		outputs.append("%d × %s" % [recipe.outputs[item], _item(item)])
+	var extra := ""
+	if site.resource_id and session.world.resource_nodes.has(site.resource_id):
+		inputs.append(tr("1 × Drzewo"))
+		extra = "\n" + tr("Drzewa w lesie: %d") % session.world.resource_nodes[site.resource_id].remaining
+	var text := "[color=#8bddca]%s  →  %s[/color]\n" % [", ".join(inputs), ", ".join(outputs)]
+	var cycle: State.JobState = session.world.jobs.get(site.cycle_id)
+	if cycle != null:
+		text += tr("Pracownik %d · %d%%") % [cycle.worker_id, floori(100.0 * cycle.progress / cycle.duration_ticks)]
+		if cycle.phase != &"working":
+			text += " · " + tr("Dojście")
+	else:
+		var qualified := false
+		for role: StringName in session.world.assigned_workers.get(site.id, {}).values():
+			if recipe.accepts(role):
+				qualified = true
+		if not qualified:
+			return text + tr("Brak pracownika z właściwą profesją.") + extra
+		match session.production.readiness(site, recipe):
+			&"output_full": text += tr("Brak miejsca na produkt.")
+			&"no_input": text += tr("Brak materiałów na wejściu.")
+			&"depleted": text += tr("Wyczerpane źródło surowca.")
+			&"source_busy": text += tr("Źródło jest zarezerwowane.")
+			_: text += tr("Oczekiwanie na pracownika.")
+	return text + extra
+
+
+func _building(site: State.BuildingState) -> void:
+	var home := site != null and site.def_id == &"hut" and site.stage == &"operational"
+	var productive := site != null and session.production.recipe_for(site.id) != null
+	_site_tabs.get_child(0).visible = home
+	_site_tabs.get_child(1).visible = not home
+	_site_tabs.get_child(2).visible = productive
+	if not _site_tabs.get_child(_site_tab).visible:
+		_site_tab = 0 if home else 1
+	_highlight(_site_tabs, _site_tab)
+	_title.text = tr("Budynek %d") % _site_id
+	var title := tr("Magazyn")
+	var status := tr("Odbiór produktów")
+	if site == null:
+		_inventory.text = _storage(_site_id, tr("Zapasy"))
+	else:
+		var definition: Buildings.Definition = Buildings.DEFINITIONS[site.def_id]
+		title = tr(definition.name_key)
+		_inventory.text = _storage(site.input_inventory_id, tr("Wejście") if productive else tr("Zapasy"))
+		if site.output_inventory_id:
+			_inventory.text += "\n" + _storage(site.output_inventory_id, tr("Wyjście"))
+		status = tr("Gotowy")
+		if site.stage != &"operational":
+			status = tr("Budowa · %d%%") % floori(100.0 * site.work_done / definition.work_ticks)
+			for item in definition.construction_cost:
+				status += "\n%s  %d/%d" % [_item(item), session.world.inventory(site.input_inventory_id).stacks.get(item, 0), definition.construction_cost[item]]
+	_site_card.text = title + "\n" + status
+	_staff.get_parent().visible = _site_tab == 1
+	_details.visible = _site_tab != 1
+	match _site_tab:
+		0: _details.text = tr("Przydział miejsca zamieszkania nie jest jeszcze dostępny.")
+		1: _staff_list()
+		2: _details.text = _production(site)
+
+
+func _process(_delta: float) -> void:
+	var ids := selection.selected_ids()
+	var target := selection.building_id
+	if target != _site_id or ids != _ids:
+		_site_id = target
+		_ids = ids
+		_track(selection.active_id if ids.has(selection.active_id) else (ids[0] if not ids.is_empty() else 0))
+		_portraits_for(ids)
+		visible = target != 0 or _worker != 0
+		_portraits.get_parent().visible = not target
+		_site_card.visible = target != 0
+		_pack_tabs.visible = not target
+		_unit_tabs.visible = not target
+		_store_title.visible = target != 0
+		_site_tabs.visible = target != 0
+		_staff.get_parent().hide()
+		_jobs.hide()
+		_details.hide()
+		reset_size()
+	if not visible:
+		return
+	queue_redraw()
+	if target:
+		_building(session.world.buildings.get(target))
+		return
+	var unit := session.world.character(_worker)
+	_title.text = tr("Mieszkaniec %d") % _worker if ids.size() == 1 else tr("Zaznaczono: %d") % ids.size()
+	for i in ids.size():
+		_portraits.get_child(i).set_pressed_no_signal(ids[i] == _worker)
+	_highlight(_pack_tabs, _pack_tab)
+	_highlight(_unit_tabs, _unit_tab)
+	_inventory.text = _equipment(unit)
+	_jobs.visible = _unit_tab == 1
+	_details.visible = not _jobs.visible
+	match _unit_tab:
+		0: _details.text = tr("Symulacja potrzeb nie jest jeszcze dostępna.")
+		2: _details.text = tr("Poziomy umiejętności nie są jeszcze dostępne.")
+		3: _details.text = tr("Mieszkaniec %d\nSiła: %d\nUdźwig surowców: %d\nRozkazy w kolejce: %d") % [_worker, unit.strength, unit.cargo_limit(), unit.order_queue.size()]
+	if not _jobs.visible:
+		return
+	var current := tr(ROLES.get(unit.profession_id, "Bez profesji"))
+	if unit.assignment and unit.assignment == session.world.warehouse_id:
+		current += " · " + tr("Magazyn")
+	elif session.world.buildings.has(unit.assignment):
+		var site := session.world.buildings[unit.assignment]
+		var definition: Buildings.Definition = Buildings.DEFINITIONS[site.def_id]
+		current += " · " + tr(definition.name_key)
+	_current.text = current
+	for role in _buttons:
+		_buttons[role].set_pressed_no_signal(role == (_choice if _choice else unit.profession_id))
+	_hint.modulate = Color("ffab91") if _error else Color("9ed8fa")
+	if _error:
+		_hint.text = _error
+	elif _sequence:
+		_hint.text = tr("Przydział w kolejce.")
+	elif _choice:
+		_hint.text = tr(HINTS[_choice])
+	elif unit.assignment:
+		_hint.text = _status(unit)
+	else:
+		_hint.text = tr("Wybierz profesję i kliknij miejsce pracy na mapie.")
+
+
+func _status(unit: State.CharacterState) -> String:
+	var job: State.JobState = session.world.jobs.get(unit.active_job_id)
+	if job != null:
+		if job.kind == &"delivery":
+			return tr("Transport · %d szt.") % job.amount if job.loaded else tr("W drodze po materiały")
+		if job.phase == &"working":
+			return tr("Praca · %d%%") % floori(100.0 * job.progress / job.duration_ticks)
+		return tr("W drodze na stanowisko")
+	match unit.idle_reason:
+		&"no_input": return tr("Brak surowców.")
+		&"output_full": return tr("Brak miejsca na produkt.")
+		&"depleted": return tr("Brak drzew.")
+		&"direct_order": return tr("Wykonuje rozkaz gracza.")
+	return tr("Oczekuje na pracę.")

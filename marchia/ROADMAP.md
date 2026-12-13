@@ -83,6 +83,12 @@ Nie ustalono terminów ani budżetu; nie należy traktować liczby zadań jako o
 
 ## 6. M3 — Budownictwo, ekonomia i logistyka
 
+**Aktualizacja 2026-12-13.** [INTEGRATION.md](INTEGRATION.md) §2 zawiera rejestr D01–D18. Poniższe powiązania określają zakres przeglądu. Statusy DONE dotyczą wyłącznie funkcji sprawdzonych w chwili zamknięcia zadania.
+
+- M3-04 i M3-05 korzystają z STR oraz lokalnych przydziałów. M3-05 potwierdza równoczesny transport. Wspólne naliczanie pracy i odzysk mistrzowski wymagają osobnych testów PRD-T05–06.
+- M3-06 potwierdza produkcję i samozaopatrzenie. W M3-07 zachować oba towary oraz recepturę tartaku zgodnie z TDD §11.1.
+- M3-08 zachowuje A06. M3-09 korzysta z drewna i węgla drzewnego. Przed wprowadzeniem zaawansowanych receptur ocenić wydzielenie minimalnej biegłości z M4-01. Nie dodawać zależności M3 od całego M4-01, który już wymaga M3. Progi receptur pozostają otwarte.
+
 Źródła: TDD §8, §10–11, §16; GDD §7–8, §15.1. Wymaga bramki M2.
 
 | ID | Priorytet | Zadanie | Zależności | Kryterium akceptacji | Status |
@@ -92,12 +98,12 @@ Nie ustalono terminów ani budżetu; nie należy traktować liczby zadań jako o
 | M3-03 | P0 | Profesje, przydział pracy, FSM i scheduler zadań | M3-01 | Jedno aktywne zajęcie na postać; przydzielony pracownik dociera do stanowiska; bezpośredni rozkaz przerywa lub odracza pracę zgodnie z kontraktem. Indeks przydziałów według miejsca pracy | DONE |
 | M3-04 | P0 | Fizyczna logistyka: rezerwuj, idź, pobierz, przenieś, oddaj | M3-01, M3-03 | Towar znajduje się w źródle, ekwipunku lub celu, nigdy w dwóch miejscach naraz; pełny cel, anulowanie, brak trasy i utrata celu obsłużone bez duplikacji. STR i transport lokalny według ECO-T01–05 | DONE |
 | M3-05 | P0 | Praca budowniczego, ukończenie i anulowanie budowy | M3-02, M3-04 | A05: bez dostawy i pracy brak ukończenia; zużycie materiałów przy ukończeniu; przed ukończeniem fizyczny odzysk, zwolnienie footprintu. ECO-T06–07, budowniczowie dostarczają przed pracą i współdzielą zapotrzebowanie | DONE |
-| M3-06 | P0 | `ProductionSystem`, definicje receptur i węzły zasobów | M3-03, M3-04 | Rezerwacja wejść i pojemności wyjścia razem; rzeczywisty pracownik nalicza postęp; przerwanie zwalnia rezerwacje; surowiec źródłowy rozliczony. ECO-T08–09, samozaopatrzenie przy braku przypisanego tragarza | TODO |
-| M3-07 | P0 | Łańcuch drewna: drwal → kłody → tartak → deski | M3-05, M3-06 | Automatyczna produkcja i fizyczna dostawa desek do magazynu/budowy; bilans zgodny z recepturą. Sprawdzić ECO-T08–09 w tartaku | TODO |
+| M3-06 | P0 | `ProductionSystem`, definicje receptur i węzły zasobów | M3-03, M3-04 | Rezerwacja wejść i pojemności wyjścia razem; rzeczywisty pracownik nalicza postęp; przerwanie zwalnia rezerwacje; surowiec źródłowy rozliczony. ECO-T08–09, samozaopatrzenie przy braku przypisanego tragarza | DONE |
+| M3-07 | P0 | Łańcuch drewna: drwal → drewno → tartak → deski | M3-05, M3-06 | PRD-T01. Rozpocząć bez drewna i desek w magazynie. Pozyskać drewno, zasilić tartak, dostarczyć deski i ukończyć budowę. Zweryfikować osobne bilanse, ECO-T08–10 oraz A05. | DONE |
 | M3-08 | P0 | Łańcuch żywności: pole → zboże → młyn → mąka → piekarnia → chleb | M3-05, M3-06 | A06: co najmniej trzy kompletne cykle po przydziale pracy i transportu; jawne wejścia/wyjścia i transport do magazynu. Sprawdzić ECO-T08–09 w młynie i piekarni | TODO |
-| M3-09 | P0 | Łańcuch metalurgii: kopalnia, węglarz, huta, kuźnia | M3-06, M3-07 | Ruda i węgiel → żelazo, następnie włócznia z drewnem; półprodukty i uzbrojenie w fizycznych zapasach | TODO |
+| M3-09 | P0 | Łańcuch metalurgii: kopalnia, węglarz, huta, kuźnia | M3-06, M3-07 | Ruda i węgiel drzewny → żelazo, następnie włócznia z drewnem; półprodukty i uzbrojenie w fizycznych zapasach | TODO |
 | M3-10 | P0 | Podstawowe potrzeby, konsumpcja chleba, odpoczynek i chata | M3-03, M3-08 | Konsumpcja rozliczana jako ujście; pracownik pobiera żywność, zmienia zajęcie i wraca do pracy; brak darmowego odtworzenia zapasów | TODO |
-| M3-11 | P1 | UI budowy, zawodów, receptur, priorytetów i docelowych zapasów | M3-05, M3-07, M3-08, M3-09, M3-10 | Bez konsoli można zbudować i uruchomić łańcuchy; panel pokazuje prawdziwe zapasy, rezerwacje i przyczynę przestoju | TODO |
+| M3-11 | P1 | UI budowy, zawodów, receptur, priorytetów i docelowych zapasów | M3-05, M3-07, M3-08, M3-09, M3-10 | Panel profesji i przydział LPM dostępne w prototypie. Bez konsoli można zbudować i uruchomić łańcuchy; panel pokazuje prawdziwe zapasy, rezerwacje i przyczynę przestoju | IN_PROGRESS |
 | M3-12 | P1 | Testy integralności, wczesny profil 50/200 i bramka gospodarki | M3-11 | A05–A07; testy wyczerpania zasobu, anulowania, pełnego celu, zniszczenia celu i konkurencji zadań; profil autonomicznej pracy zapisany, ale A13 pozostaje w M6 | TODO |
 
 **Granica etapu:** brak abstrakcyjnego globalnego magazynu. Na tym etapie licznik towarów jest sumą zapasów, nie alternatywną ścieżką wydawania. Pełne receptury tarcz, mieczy, łuków i pancerzy poza podstawowym MVP. Szczegóły receptur w GDD §8.5.
@@ -175,6 +181,21 @@ Zadania poniżej są propozycjami do priorytetyzacji po M6, nie poleceniami impl
 | M7-06 | P2 | Rytuały, zjawiska nadnaturalne i low fantasy | M6 + zgoda; ustalenie granic magii przed implementacją |
 | M7-07 | P2 | Pory roku, pogoda, społeczeństwo i zarządcy | M6 + zgoda; wpływ na gospodarkę bez nadmiernego mikrozarządzania |
 | M7-08 | P2 | Produkcja docelowych assetów, animacji i audio | M6 + zgoda; spójna biblioteka assetów zgodna z osobnym ART_DIRECTION.md i testami czytelności |
+
+### 10.1. Decyzje domenowe i zależności
+
+Wszystkie pozycje poniżej oczekują na wdrożenie lub weryfikację w nowym modelu. Poza korektą D03 w M3-07 nie zmieniają harmonogramu ani bramek. Etapy A–H z INTEGRATION §4 są propozycją kolejności.
+
+| Decyzja | Specyfikacja | Zakres i warunek sprawdzenia |
+|---|---|---|
+| D01–D02 | ECO-A01–02 | Pojazdy i cztery polityki magazynowe. Zachować bilans po zmianie przydziału lub odmowie przyjęcia. |
+| D03 | PRD-01 | Drewno i deski jako odrębne towary w M3-07. Katalog paliw i dopuszczenie węgla kamiennego w poszczególnych recepturach sprawdzić osobno. |
+| D04–D06 | PRD-02, BLD-01–04, BLD-08–09 | Standardy materiałowe, estetyka, modernizacje i dobudówki. Zachować ID i zapasy. |
+| D07–D08 | ECO-A07, ECO-A03 | Dieta do poziomu 6 i zgoda na dystrybucję do konsumpcji. Ustalić sposób obsługi dostaw w drodze. |
+| D09–D12 | BLD-05–07, CHR-A07, ECO-A05 | Stragany, sprzedaż w warsztacie, karczmy i fizyczne zaopatrzenie gospodarstw. |
+| D13–D15 | CHR-A01–04, PRD-06 | Tempo i jakość, EXP, nauczyciel od 50, praca zespołowa i oszczędność materiałowa. Jeden wynik na cykl. |
+| D16–D17 | CHR-A05, PRD-03–04 | Osobne biegłości kowala i płatnerza. Sprawdzić kwalifikacje oraz powód przestoju według PRD-T03–04 i PRD-T07. |
+| D18 | RPG-01–04 | Zamówienia specjalne od 75 i po spełnieniu wymagań receptury. Zapisać indywidualne premie bez ponownego losowania. |
 
 ## 11. Rejestr kryteriów akceptacji
 
@@ -270,6 +291,8 @@ Właściciel wykonuje testy ręczne w Godot, kiedy agent nie ma GUI, i przekazuj
 | 2026-12-13 | M3-04 | DONE | F5, B, LPM ustaw plan, T przydziel tragarza. Rezerwacja w magazynie, plecaku i buforze, fizyczne pobranie i dostawa, zwrot po przerwaniu, punkt odzysku po śmierci. Jeden magazyn startowy, nowy plecak na 4 deski. tests/logistics_tests.gd, dwa kursy po 4, testy pełnego celu, odcięcia trasy, konkurencji, anulowania i bilansu. Godot 4.8, import i start 0, runner 77/77 headless i Forward+, smoke 3/3. Logi .godot/m3-04-*.log. A05 otwarte. | M3-05 |
 | 2026-12-13 | M3-04 | DONE | Rewizja LOG04, LOG-Z02–03. STR 10 i plecak 5 [P] zastępują plecak zawodowy. T przypisuje do ostatniego planu, Shift+T do magazynu. ECO-T01–05 w tests/economy_tests.gd, warsztaty testowe bez produkcji. Godot 4.8, import i start 0, 82/82 headless i Forward+, smoke 3/3. Logi .godot/m3-04-local-*.log. A05 otwarte. | M3-05 |
 | 2026-12-13 | M3-05 | DONE | A05, ECO-T06–07. Równoległe kursy na jeden plac, rezerwacja kompletu, praca na miejscu, przerwanie i wznowienie, ukończenie oraz anulowanie z odzyskiem. F5 → B → LPM → K (zaznaczeni lub dwóch budowniczych), T dla tragarzy, Del anuluje ostatni otwarty plan, Shift+T zleca odbiór do magazynu. Roboczo 150/300 ticków pracy, jedno stanowisko konstrukcji. Godot 4.8, import i start 0, headless i Forward+ 88/88, smoke 3/3. tests/construction_tests.gd, logi .godot/m3-05-*.log. | M3-06 |
+| 2026-12-13 | M3-06 | DONE | ProductionSystem, receptury obozu drwali i tartaku, współdzielone wyczerpywalne źródło, rezerwacje i atomowe rozliczenie. ECO-T08–10, przerwanie, pauza, zmiana źródła, odbiór i wznowienie. F6 w scenes/debug/production_lab.tscn, T zaopatrzenie, Shift+T odbiór, U zwolnienie. Gotowe zakłady, 3 drzewa i 6 kłód startowych. Godot 4.8, import i start 0, headless i Forward+ 95/95, smoke 3/3. tests/production_tests.gd, logi .godot/m3-06-*.log. A06–07 otwarte. | M3-07 |
+| 2026-12-13 | M3-07 | DONE | F6 w scenes/debug/wood_chain.tscn. Pusty magazyn, gotowy obóz i tartak, plan chaty. PRD-T01, A05, ECO-T08–10. Przydziały myszą w pauzie i w trakcie pracy. 3 drzewa → 6 drewna → 12 desek, 4 zużyte i 8 w magazynie. Godot 4.8, import i start 0, headless i Forward+ 99/99, smoke 3/3. tests/wood_chain_tests.gd, logi .godot/m3-07-*.log. | M3-08 |
 
 Wzór wpisu po realizacji zadania (usunąć symbole zastępcze w nowym wpisie):
 

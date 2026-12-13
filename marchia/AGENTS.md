@@ -4,7 +4,9 @@ Instrukcje dla agentów programistycznych pracujących w repozytorium. Obowiązu
 
 ## 1. Cel i źródła prawdy
 
-- Specyfikacje domenowe to `CHARACTER_DESIGN.md` v0.2 i `ECONOMY_DESIGN.md` v0.1. Dla transportu obowiązują LOG-Z01–04 oraz LOG04. Zachowuj rozróżnienie decyzji [Z], propozycji [P] i kwestii otwartych.
+- Specyfikacje domenowe to [CHARACTER_DESIGN.md](CHARACTER_DESIGN.md) v0.3, [ECONOMY_DESIGN.md](ECONOMY_DESIGN.md) v0.2, [PRODUCTION_DESIGN.md](PRODUCTION_DESIGN.md), [BUILDING_DESIGN.md](BUILDING_DESIGN.md) i [RPG_DESIGN.md](RPG_DESIGN.md). [INTEGRATION.md](INTEGRATION.md) §2 mapuje decyzje D01–D18 na ich identyfikatory. Dla transportu obowiązują LOG-Z01–04 oraz LOG04. Zachowuj rozróżnienie decyzji [Z], propozycji [P] i kwestii otwartych.
+
+- PRD-01 rozróżnia drewno (`wood`, dawniej `log`) i deski (`plank`). Tartak przetwarza drewno na deski. Przy migracji zachowaj zapasy, rezerwacje i bilans transakcji zgodnie z TDD §11.1. Zachowuj wyniki historyczne. Status [Z] nie przyspiesza rozszerzeń [DOC] do MVP.
 
 - Marchia to jednoosobowe RPG / City Builder / taktyczny RTS (PC i single-player są roboczymi założeniami). Zachowaj równowagę 50% RPG / 50% City Builder, indywidualnych mieszkańców (docelowo 50–200), otwarty świat wielu osad, low fantasy o konwencjach Wessex i Rohan, pixel art 2.5D, bezpośrednie sterowanie RTS, fizyczne łańcuchy produkcyjne oraz rzeczywiste formacje wojskowe.
 - `GDD.md` opisuje mechaniki, zakres MVP i kryteria A01–A15. Wymagania `[Z]` są decyzjami właściciela; `[P]` to robocze propozycje, `[MVP]` to zakres prototypu, `[Później]` to backlog. Nie zamieniaj propozycji w kanon. Nie kopiuj zawartości gier referencyjnych.

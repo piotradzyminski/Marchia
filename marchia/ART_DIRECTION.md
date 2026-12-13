@@ -180,6 +180,10 @@ Portrety RPG: proponowany master 128 × 128 px z możliwością prezentacji w 64
 
 ## 7. Budynki, skala i praca
 
+**D04–D06, D09–D10 [DOC].** Zachować skalę dioramy i czytelność obu kultur. Modernizację pokazywać zmianą pokrycia dachu, ścian i detalu z zachowaniem rozpoznawalnego wejścia. Rozróżniać drewno, ciosany kamień, cegłę, dachówkę i materiały premium fakturą oraz sylwetką. Liczba standardów materiałowych nie określa liczby poziomów domu.
+
+Na placu targowym pokazać wolne miejsca i zbudowane stragany. Punkt sprzedaży warsztatu wyróżnić okienkiem lub ladą przy dojściu dla klientów. Dobudówki łączyć z bryłą gospodarza, pozostawiając widoczne stopy pracowników i pola wejściowe. Sprawdzać czytelność przy skrajnym oddaleniu. Szczegóły funkcji opisuje [BUILDING_DESIGN.md](BUILDING_DESIGN.md).
+
 Budynki mają funkcjonalną sylwetkę, czytelne wejścia i miejsca pracy. Stosować hierarchię brył: fundament i ściany, dach, element funkcjonalny, niewielka dekoracja. Nie tworzyć każdego obiektu jako identycznej chaty z inną ikoną. Drobne rekwizyty mogą wychodzić wizualnie poza footprint wyłącznie, gdy nie zasłaniają ścieżek i nie sugerują fałszywych przeszkód. Wymiary z TDD/danych budynków są nadrzędne nad poniższą próbą artystyczną.
 
 | Budynek MVP | Proponowana sylwetka i znaki funkcji |
@@ -187,7 +191,7 @@ Budynki mają funkcjonalną sylwetkę, czytelne wejścia i miejsca pracy. Stosow
 | Chata | Mały dach, drzwi, komin lub otwór dymny, drewno opałowe |
 | Magazyn | Szerokie wejście, zadaszenie, skrzynie i worki |
 | Obóz drwali | Wiata, pień roboczy, kłody |
-| Tartak | Wydłużone stanowisko, stos desek, narzędzia do cięcia |
+| Tartak | Wydłużone stanowisko, stos drewna na wejściu i równo ułożone deski na wyjściu |
 | Pole/gospodarstwo | Rzędy upraw, płot lub miedza, kosze |
 | Młyn | Charakterystyczny mechanizm mielenia; napęd nie narzuca dodatkowego zasobu MVP |
 | Piekarnia | Piec, otwór roboczy, blaty i kosze chleba |
@@ -233,7 +237,7 @@ Przetestować postać przechodzącą za domem, drzewem i na zboczu. Preferować 
 
 ### 8.2. Zasoby fizyczne
 
-Każdy podstawowy produkt MVP potrzebuje ikony UI i uproszczonej reprezentacji ładunku, np. kłody, deski, zboże, mąka, chleb, ruda, węgiel, żelazo i wyposażenie. Towar przenoszony przez mieszkańca znika lub zmienia formę dopiero po zmianie rzeczywistego stanu transportu. Dekoracyjne stosy nie są źródłem danych o zapasie. Jeśli stos pokazuje ilość, powinien używać kilku dyskretnych progów wyprowadzonych z odczytu magazynu; szczegółową liczbę pokazuje panel. Przykładowy towar nie może sugerować dostępności produktu, którego faktycznie nie ma.
+Każdy podstawowy produkt MVP potrzebuje ikony UI i uproszczonej reprezentacji ładunku, np. drewno (`wood`, kłoda), deski (`plank`, płaski stos), zboże, mąka, chleb, ruda, węgiel, żelazo i wyposażenie. Towar przenoszony przez mieszkańca znika lub zmienia formę dopiero po zmianie rzeczywistego stanu transportu. Dekoracyjne stosy nie są źródłem danych o zapasie. Jeśli stos pokazuje ilość, powinien używać kilku dyskretnych progów wyprowadzonych z odczytu magazynu; szczegółową liczbę pokazuje panel. Przykładowy towar nie może sugerować dostępności produktu, którego faktycznie nie ma.
 
 ## 9. Światło, atmosfera i efekty
 

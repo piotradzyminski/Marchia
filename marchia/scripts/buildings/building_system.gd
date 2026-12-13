@@ -9,6 +9,8 @@ const Navigation := preload("res://scripts/navigation/navigation_service.gd")
 const Movement := preload("res://scripts/navigation/movement_system.gd")
 const Definition := preload("res://scripts/content/building_def.gd")
 const DEFINITIONS := {
+	&"sawmill": preload("res://resources/buildings/sawmill.tres"),
+	&"logging_camp": preload("res://resources/buildings/logging_camp.tres"),
 	&"hut": preload("res://resources/buildings/hut.tres"),
 	&"warehouse": preload("res://resources/buildings/warehouse.tres"),
 }

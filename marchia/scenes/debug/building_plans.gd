@@ -25,6 +25,9 @@ var _check_destination := 0
 var _check_job := 0
 var _check_message := ""
 var _carrier := 0
+var _catalog: VBoxContainer
+var _build: Button
+var _single_plan := false
 
 
 func _ready() -> void:
@@ -34,11 +37,75 @@ func _ready() -> void:
 		hide()
 		process_mode = Node.PROCESS_MODE_DISABLED
 		return
+	_create_menu()
 	session.world_reset.connect(_reset)
 	_reset()
 
 
+func _create_menu() -> void:
+	_catalog = VBoxContainer.new()
+	_build = Button.new()
+	var dock := VBoxContainer.new()
+	dock.name = "Construction"
+	add_child(dock)
+	dock.custom_minimum_size.x = 178
+	_position_menu(dock)
+	dock.resized.connect(_position_menu.bind(dock))
+	get_viewport().size_changed.connect(_position_menu.bind(dock))
+	dock.add_child(_catalog)
+	for id: StringName in Buildings.DEFINITIONS:
+		var definition: Buildings.Definition = Buildings.DEFINITIONS[id]
+		var button := Button.new()
+		button.name = id
+		button.focus_mode = Control.FOCUS_NONE
+		button.text = tr(definition.name_key)
+		button.pressed.connect(_place.bind(id))
+		button.gui_input.connect($"../Selection".on_panel_input)
+		_catalog.add_child(button)
+	_build.name = "Build"
+	_build.focus_mode = Control.FOCUS_NONE
+	_build.pressed.connect(_toggle_menu)
+	_build.gui_input.connect($"../Selection".on_panel_input)
+	dock.add_child(_build)
+
+
+func _position_menu(dock: VBoxContainer) -> void:
+	dock.position = Vector2(18, get_viewport_rect().size.y - dock.size.y - 20)
+
+
+func _toggle_menu() -> void:
+	if active:
+		_stop_placement()
+	else:
+		_catalog.visible = not _catalog.visible
+		_build.get_parent().reset_size()
+
+
+func _stop_placement() -> void:
+	active = false
+	_single_plan = false
+	_catalog.hide()
+	$Legend.hide()
+	plan = null
+	queue_redraw()
+
+
+func _place(id: StringName) -> void:
+	if not session.enable_building_test():
+		return
+	kind = id
+	active = true
+	_single_plan = true
+	_tracking = true
+	_dirty = true
+	_catalog.hide()
+	_build.get_parent().reset_size()
+	$Legend.show()
+
+
 func _reset() -> void:
+	_catalog.hide()
+	_single_plan = session.get_parent().scene_file_path == "res://scenes/debug/building_plans.tscn"
 	active = session.world.warehouse_id != 0
 	$Legend.visible = active
 	plan = null
@@ -127,13 +194,15 @@ func _unhandled_input(event: InputEvent) -> void:
 					return
 				_request_check()
 			KEY_F6, KEY_B:
+				_catalog.hide()
+				_single_plan = false
 				if not active and not session.enable_building_test():
 					return
 				active = event.keycode == KEY_F6 or not active
 			KEY_ESCAPE:
 				if not active:
 					return
-				active = false
+				_stop_placement()
 			KEY_TAB:
 				if not active:
 					return
@@ -158,6 +227,8 @@ func _unhandled_input(event: InputEvent) -> void:
 			if result == &"accepted":
 				_pending[sequence] = session.buildings.preview(kind, cell, turns)
 				_notice = tr("Plan w kolejce")
+				if _single_plan:
+					_stop_placement()
 			else:
 				_notice = _reason(result)
 	else:
@@ -177,6 +248,7 @@ func _pick(screen: Vector2) -> void:
 
 
 func _process(_delta: float) -> void:
+	_build.text = tr("Zakończ planowanie") if active else (tr("Zamknij") if _catalog.visible else tr("Budowa"))
 	if active:
 		if _tracking:
 			_pick(get_viewport().get_mouse_position())
@@ -236,7 +308,7 @@ func _transport_status() -> String:
 		var label: String = stages.get(job.phase, tr("Oczekiwanie"))
 		if job.failure_reason == &"return_full":
 			label = tr("Brak miejsca na zwrot")
-		return tr("STR %d · %s · Deski: %d") % [unit.strength, label, job.amount if job.loaded else 0]
+		return tr("STR %d · %s · %s: %d") % [unit.strength, label, tr("Drewno") if job.item_id == &"wood" else tr("Deski"), job.amount if job.loaded else 0]
 	if unit.profession_id == &"builder" and unit.idle_reason == &"no_input":
 		return tr("Budowa · brak desek w magazynie")
 	if unit.profession_id == &"builder" and unit.idle_reason == &"insufficient_carry_capacity":
@@ -255,7 +327,7 @@ func _transport_status() -> String:
 func _draw() -> void:
 	var world := session.world
 	if world.warehouse_id == 0:
-		_label(Vector2(22, 32), tr("B / F6   Test budowy"), GOLD)
+		_label(Vector2(22, 32), tr("Wybierz mieszkańca lub otwórz menu Budowa"), GOLD)
 		return
 	var text := _check_message
 	var job: Session.State.JobState = world.jobs.get(_check_job)
@@ -264,15 +336,15 @@ func _draw() -> void:
 			&"working": tr("Praca"), &"complete": tr("Gotowe"), &"blocked": tr("Brak drogi"),
 			&"cancelled": tr("Anulowano")}
 		text = tr("Kontrola placu · %s · %d%%") % [phases[job.phase], roundi(100.0 * job.progress / job.duration_ticks)]
-	if text.is_empty():
-		text = tr("K   Buduj · Del   Anuluj plan · J   Kontrola")
-	_label(Vector2(590, 34), text, GOLD)
-	_label(Vector2(590, 64), _transport_status(), BLUE)
+	if not text.is_empty():
+		_label(Vector2(590, 34), text, GOLD)
+	if _carrier:
+		_label(Vector2(590, 64), _transport_status(), BLUE)
 	_tile(world.warehouse_access, GOLD)
 	var depot := _screen(session.navigation.cell_to_world(world.warehouse_access))
 	var store := world.inventory(world.warehouse_id)
 	if store != null:
-		_label(depot + Vector2(-54, 29), tr("Magazyn · %d") % store.stacks.get(&"plank", 0), GOLD)
+		_label(depot + Vector2(-165, 29), tr("Magazyn · drewno %d · deski %d") % [store.stacks.get(&"wood", 0), store.stacks.get(&"plank", 0)], GOLD)
 	for salvage in world.salvage_sites.values():
 		var door: Vector2i = salvage.entrances[0]
 		_tile(door, GOLD)
@@ -292,6 +364,10 @@ func _draw() -> void:
 				definition.construction_cost[&"plank"], buffer.reserved_in.get(&"plank", 0)]
 			if done:
 				caption = tr("%s · gotowe") % tr(definition.name_key)
+				if building.output_inventory_id:
+					var output := world.inventory(building.output_inventory_id)
+					var stock := tr("drewno %d") % output.stacks.get(&"wood", 0) if building.def_id == &"logging_camp" else tr("deski %d") % output.stacks.get(&"plank", 0)
+					caption = tr(definition.name_key) + " · " + stock
 			elif building.stage == &"constructing":
 				caption = tr("Budowa %d%%") % floori(100.0 * building.work_done / definition.work_ticks)
 			_label(point + Vector2(-35, -16), caption, GREEN if done else BLUE)
@@ -299,7 +375,7 @@ func _draw() -> void:
 		for tile in queued.cells:
 			_tile(tile, Color("d0abff"))
 	if not active or plan == null:
-		_label(Vector2(22, 32), tr("B / F6   Planowanie budowy"), GOLD)
+		_label(Vector2(22, 32), tr("Mieszkaniec → profesja → miejsce pracy"), GOLD)
 		return
 	var color := GREEN if plan.result == &"accepted" else RED
 	for tile in plan.cells:

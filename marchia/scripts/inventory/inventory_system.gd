@@ -6,6 +6,7 @@ signal equipment_changed(character_id: int)
 const State := preload("res://scripts/core/world_state.gd")
 const Item := preload("res://scripts/content/item_def.gd")
 const ITEMS := [
+	preload("res://resources/items/wood.tres"),
 	preload("res://resources/items/plank.tres"),
 	preload("res://resources/items/shield.tres"),
 	preload("res://resources/items/spear.tres"),
@@ -311,6 +312,31 @@ func _apply_reservation(entry: State.ReservationState, signum: int) -> void:
 		store.reserved_in_capacity += signum * entry.capacity_units
 	else:
 		_adjust(store.reserved_out, entry.item_id, signum * entry.amount)
+
+
+# Validate the complete recipe before mutating stock. No partial commits or callbacks.
+func commit_recipe(cycle_id: int, site: State.BuildingState, inputs: Dictionary[StringName, int],
+		outputs: Dictionary[StringName, int]) -> bool:
+	var bundle: State.ReservationBundle = _world.reservations.get(cycle_id)
+	if bundle == null or site.cycle_id != cycle_id or bundle.entries.size() != inputs.size() + outputs.size():
+		return false
+	for line in bundle.entries:
+		var store := _world.inventory(line.inventory_id)
+		if store == null or store.owner_id != site.id:
+			return false
+		if line.inbound:
+			if store.id != site.output_inventory_id or outputs.get(line.item_id, 0) != line.amount \
+					or store.reserved_in.get(line.item_id, 0) < line.amount or store.used_capacity + store.reserved_in_capacity > store.capacity:
+				return false
+		elif store.id != site.input_inventory_id or inputs.get(line.item_id, 0) != line.amount \
+				or store.reserved_out.get(line.item_id, 0) < line.amount or store.stacks.get(line.item_id, 0) < line.amount:
+			return false
+	release_reservations(cycle_id)
+	for line in bundle.entries:
+		var delta := line.amount if line.inbound else -line.amount
+		_change_stock(_world.inventory(line.inventory_id), _items[line.item_id], delta)
+		_record(line.item_id, delta, &"production" if line.inbound else &"recipe")
+	return true
 
 
 # The site owns this bundle across worker changes. Validate every line before committing.

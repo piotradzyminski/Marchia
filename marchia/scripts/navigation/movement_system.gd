@@ -236,11 +236,10 @@ func _follow_anchor(unit: State.CharacterState, trip: Travel) -> bool:
 
 # A completed row may block the last metres even when the terrain path is clear.
 # Search a bounded local grid once per attempt, at most one member per tick.
-func _detour(unit: State.CharacterState, trip: Travel) -> void:
+func _detour(unit: State.CharacterState, trip: Travel, goal: Vector2) -> void:
 	_detour_tick = _world.tick
 	trip.tried_detour = true
 	var origin := unit.position_xz
-	var goal := trip.path.goal
 	var bin := _bucket(origin)
 	var obstacles: Array[State.CharacterState] = []
 	for x in range(bin.x - 3, bin.x + 4):
@@ -317,7 +316,13 @@ func _advance(unit: State.CharacterState, trip: Travel) -> void:
 	if trip.stalled >= 12 and not trip.tried_detour and _detour_tick != _world.tick \
 			and unit.order_queue[0].formation_anchor.is_finite() and trip.gates.is_empty() \
 			and point.distance_to(path.goal) <= 4.0:
-		_detour(unit, trip)
+		_detour(unit, trip, path.goal)
+	if trip.stalled >= 12 and not trip.tried_detour and _detour_tick != _world.tick \
+			and unit.order_queue[0].job_id != 0 and trip.gates.is_empty():
+		# A stationary worker at a shared door may block the first leg out.
+		# Rejoin the current waypoint, never shortcut intervening terrain.
+		var waypoint := path.goal if trip.index >= path.waypoints.size() else path.waypoints[trip.index]
+		_detour(unit, trip, waypoint)
 	while not trip.detour.is_empty() and point.distance_to(trip.detour[-1]) < 0.01:
 		trip.detour.remove_at(trip.detour.size() - 1)
 		trip.stalled = 0

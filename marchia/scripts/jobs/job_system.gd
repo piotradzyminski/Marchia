@@ -7,10 +7,13 @@ const Motion := preload("res://scripts/navigation/movement_system.gd")
 const Nav := preload("res://scripts/navigation/navigation_service.gd")
 const Inventory := preload("res://scripts/inventory/inventory_system.gd")
 const Profession := preload("res://scripts/content/profession_def.gd")
+const Production := preload("res://scripts/production/production_system.gd")
 const Buildings := preload("res://scripts/buildings/building_system.gd")
 const Logistics := preload("res://scripts/jobs/logistics_system.gd")
 
 const PROFESSIONS := {
+	&"craftsman": preload("res://resources/professions/craftsman.tres"),
+	&"woodcutter": preload("res://resources/professions/woodcutter.tres"),
 	&"builder": preload("res://resources/professions/builder.tres"),
 	&"carrier": preload("res://resources/professions/carrier.tres"),
 }
@@ -30,6 +33,7 @@ var _by_station: Dictionary[Vector2i, int] = {}
 var _active: Dictionary[int, State.JobState] = {}
 var _delayed: Dictionary[int, State.JobState] = {}
 var logistics: Logistics
+var production: Production
 var buildings: Buildings
 var _deliveries: Dictionary[int, Dictionary] = {}
 var _recovering: Dictionary[int, State.JobState] = {}
@@ -45,6 +49,8 @@ func _init(world: State, nav: Nav, movement: Motion, inventory: Inventory) -> vo
 
 
 func _station(kind: StringName, destination: int) -> Vector2i:
+	if kind == &"produce" and production != null and production.recipe_for(destination) != null:
+		return _world.buildings[destination].entrances[0]
 	if kind == &"delivery":
 		return logistics.station(destination)
 	if kind == &"depot_check" and destination == _world.warehouse_id and _world.inventory(destination) != null:
@@ -68,8 +74,16 @@ func validate_assignment(profession: StringName, destination: int) -> StringName
 	if destination == 0:
 		return &"accepted"
 	for kind in definition.job_tags:
-		if kind == &"delivery" and profession != &"carrier":
-			continue
+		if kind == &"produce":
+			var recipe := production.recipe_for(destination) if production != null else null
+			if recipe == null or not recipe.accepts(profession):
+				continue
+		if kind == &"delivery":
+			if profession != &"carrier":
+				continue
+			var site: State.BuildingState = _world.buildings.get(destination)
+			if site != null and site.stage == &"operational" and site.input_targets.is_empty():
+				continue
 		if _nav.contains_cell(_station(kind, destination)):
 			return &"accepted"
 	return &"invalid_target"
@@ -108,6 +122,8 @@ func request_check(profession: StringName, destination: int, requester: int) -> 
 		return false
 	var definition: Profession = PROFESSIONS[profession]
 	var kind := definition.job_tags[0]
+	if kind not in [&"site_check", &"depot_check"]:
+		return false
 	var existing := at_station(kind, destination)
 	if existing != null:
 		return existing.destination_id == destination and existing.kind == kind
@@ -180,7 +196,7 @@ func _pick(unit: State.CharacterState, definition: Profession) -> State.JobState
 	var distance := INF
 	var budget := SEARCH_LIMIT
 	for kind in definition.job_tags:
-		if kind == &"construct" and unit.assignment == 0:
+		if kind in [&"construct", &"produce"] and unit.assignment == 0:
 			continue
 		if kind == &"delivery" and not logistics.can_serve(unit, unit.assignment):
 			continue
@@ -211,6 +227,18 @@ func _sync_site_jobs(unit: State.CharacterState) -> void:
 	if _by_station.has(logistics.station(unit.assignment)):
 		return
 	var site: State.BuildingState = _world.buildings.get(unit.assignment)
+	if unit.profession_id in [&"woodcutter", &"craftsman"]:
+		var recipe := production.recipe_for(unit.assignment)
+		if recipe == null or not recipe.accepts(unit.profession_id):
+			unit.idle_reason = &"invalid_target"
+			return
+		var status := production.readiness(site, recipe)
+		if status == &"accepted":
+			post(&"produce", site.id, production.duration(recipe), site.priority)
+			return
+		unit.idle_reason = status
+		if status != &"no_input":
+			return
 	if unit.profession_id == &"builder" and buildings != null and site != null:
 		if _by_station.has(_station(&"construct", site.id)):
 			return
@@ -264,7 +292,7 @@ func plan() -> void:
 			_resume_return(unit)
 			continue
 		unit.idle_reason = &"no_job"
-		if unit.profession_id == &"carrier" or (unit.profession_id == &"builder" and unit.assignment != 0):
+		if unit.profession_id == &"carrier" or unit.assignment != 0:
 			if unit.assignment == 0:
 				unit.idle_reason = &"no_assignment"
 				continue
@@ -274,6 +302,9 @@ func plan() -> void:
 			continue
 		if _station(job.kind, job.destination_id) != job.station:
 			cancel(job.id, &"invalid_target")
+			continue
+		if job.kind == &"produce" and not production.claim(job, unit):
+			cancel(job.id, &"unavailable")
 			continue
 		if job.kind == &"delivery":
 			var result := logistics.claim(job, unit)
@@ -340,15 +371,18 @@ func work() -> void:
 			continue
 		if _world.tick % WORK_INTERVAL != 0:
 			continue
+		if job.kind == &"produce" and not production.valid(job, unit):
+			cancel(job.id, &"invalid_target")
+			continue
 		if job.kind == &"delivery" and job.phase != &"returning":
-			if not logistics.valid_target(job):
+			if not logistics.valid_target(job) or (not job.loaded and not logistics.can_serve(unit, job.destination_id)):
 				cancel(job.id, &"invalid_target")
 				continue
 		elif job.phase != &"returning" and _station(job.kind, job.destination_id) != job.station:
 			cancel(job.id, &"invalid_target")
 			continue
 		if job.phase != &"working":
-			if job.kind in [&"delivery", &"construct"] and not unit.order_queue.is_empty() \
+			if job.kind in [&"delivery", &"construct", &"produce"] and not unit.order_queue.is_empty() \
 					and unit.order_queue[0].job_id == job.id and _movement.shared_access(unit, _goal(job)):
 				job.access_point = unit.position_xz
 				_movement.cancel(unit.id)
@@ -379,6 +413,9 @@ func work() -> void:
 		job.progress += elapsed
 		job.last_progress_tick = _world.tick
 		if job.progress == job.duration_ticks:
+			if job.kind == &"produce" and not production.finish(job, unit):
+				cancel(job.id, &"invalid_recipe")
+				continue
 			_release(job, &"", false, &"complete")
 			if job.kind == &"construct":
 				close_site(job.destination_id)
@@ -466,6 +503,12 @@ func _release(job: State.JobState, reason: StringName, delay := false, terminal:
 			unit.movement_status = &"idle"
 	_active.erase(job.id)
 	_delayed.erase(job.id)
+	if job.kind == &"produce":
+		production.release(job)
+		if terminal != &"complete":
+			job.progress = 0
+			if not delay:
+				terminal = &"cancelled"
 	if job.loaded and unit != null and unit.alive and unit.owner_id == job.owner_id:
 		_inventory.release_inbound(job.id)
 		if job.phase == &"to_destination" and delay:
