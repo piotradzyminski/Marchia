@@ -10,6 +10,10 @@ const Movement := preload("res://scripts/navigation/movement_system.gd")
 const Definition := preload("res://scripts/content/building_def.gd")
 const DEFINITIONS := {
 	&"sawmill": preload("res://resources/buildings/sawmill.tres"),
+	&"field": preload("res://resources/buildings/field.tres"),
+	&"mill": preload("res://resources/buildings/mill.tres"),
+	&"bakery": preload("res://resources/buildings/bakery.tres"),
+	&"well": preload("res://resources/buildings/well.tres"),
 	&"logging_camp": preload("res://resources/buildings/logging_camp.tres"),
 	&"hut": preload("res://resources/buildings/hut.tres"),
 	&"warehouse": preload("res://resources/buildings/warehouse.tres"),

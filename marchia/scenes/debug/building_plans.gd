@@ -28,15 +28,20 @@ var _carrier := 0
 var _catalog: VBoxContainer
 var _build: Button
 var _single_plan := false
+var _sandbox := false
+var _rotate_button: Button
 
 
 func _ready() -> void:
 	var path := session.get_parent().scene_file_path
-	if path != "res://scenes/debug/building_plans.tscn" and not (
+	_sandbox = path == "res://scenes/main/sandbox.tscn"
+	if not _sandbox and path not in ["res://scenes/debug/building_plans.tscn", "res://scenes/debug/food_chain.tscn"] and not (
 			path == "res://scenes/main/main.tscn" and OS.has_feature("editor")):
 		hide()
 		process_mode = Node.PROCESS_MODE_DISABLED
 		return
+	if _sandbox:
+		$Legend.position.y += 52
 	_create_menu()
 	session.world_reset.connect(_reset)
 	_reset()
@@ -62,6 +67,13 @@ func _create_menu() -> void:
 		button.pressed.connect(_place.bind(id))
 		button.gui_input.connect($"../Selection".on_panel_input)
 		_catalog.add_child(button)
+	_rotate_button = Button.new()
+	_rotate_button.text = tr("Obróć plan")
+	_rotate_button.focus_mode = Control.FOCUS_NONE
+	_rotate_button.gui_input.connect($"../Selection".on_panel_input)
+	_rotate_button.pressed.connect(_rotate_plan)
+	_rotate_button.hide()
+	dock.add_child(_rotate_button)
 	_build.name = "Build"
 	_build.focus_mode = Control.FOCUS_NONE
 	_build.pressed.connect(_toggle_menu)
@@ -71,6 +83,11 @@ func _create_menu() -> void:
 
 func _position_menu(dock: VBoxContainer) -> void:
 	dock.position = Vector2(18, get_viewport_rect().size.y - dock.size.y - 20)
+
+
+func _rotate_plan() -> void:
+	turns = (turns + 1) % 4
+	_dirty = true
 
 
 func _toggle_menu() -> void:
@@ -106,7 +123,7 @@ func _place(id: StringName) -> void:
 func _reset() -> void:
 	_catalog.hide()
 	_single_plan = session.get_parent().scene_file_path == "res://scenes/debug/building_plans.tscn"
-	active = session.world.warehouse_id != 0
+	active = _single_plan and session.world.warehouse_id != 0
 	$Legend.visible = active
 	plan = null
 	queue_redraw()
@@ -248,6 +265,9 @@ func _pick(screen: Vector2) -> void:
 
 
 func _process(_delta: float) -> void:
+	if _rotate_button.visible != (_sandbox and active):
+		_rotate_button.visible = _sandbox and active
+		_build.get_parent().reset_size()
 	_build.text = tr("Zakończ planowanie") if active else (tr("Zamknij") if _catalog.visible else tr("Budowa"))
 	if active:
 		if _tracking:
@@ -344,7 +364,10 @@ func _draw() -> void:
 	var depot := _screen(session.navigation.cell_to_world(world.warehouse_access))
 	var store := world.inventory(world.warehouse_id)
 	if store != null:
-		_label(depot + Vector2(-165, 29), tr("Magazyn · drewno %d · deski %d") % [store.stacks.get(&"wood", 0), store.stacks.get(&"plank", 0)], GOLD)
+		var summary := tr("Magazyn · drewno %d · deski %d") % [store.stacks.get(&"wood", 0), store.stacks.get(&"plank", 0)]
+		if session.get_parent().scene_file_path == "res://scenes/debug/food_chain.tscn":
+			summary = tr("Magazyn · chleb %d · woda %d") % [store.stacks.get(&"bread", 0), store.stacks.get(&"water", 0)]
+		_label(depot + Vector2(-100, -16), summary, GOLD)
 	for salvage in world.salvage_sites.values():
 		var door: Vector2i = salvage.entrances[0]
 		_tile(door, GOLD)
@@ -366,16 +389,23 @@ func _draw() -> void:
 				caption = tr("%s · gotowe") % tr(definition.name_key)
 				if building.output_inventory_id:
 					var output := world.inventory(building.output_inventory_id)
-					var stock := tr("drewno %d") % output.stacks.get(&"wood", 0) if building.def_id == &"logging_camp" else tr("deski %d") % output.stacks.get(&"plank", 0)
-					caption = tr(definition.name_key) + " · " + stock
+					var recipe := session.production.recipe_for(building.id)
+					if recipe != null:
+						var item: StringName = recipe.outputs.keys()[0]
+						var names := preload("res://scripts/presentation/work_panel.gd").ITEMS
+						caption = "%s · %s %d" % [tr(definition.name_key), tr(names[item]), output.stacks.get(item, 0)]
 			elif building.stage == &"constructing":
 				caption = tr("Budowa %d%%") % floori(100.0 * building.work_done / definition.work_ticks)
-			_label(point + Vector2(-35, -16), caption, GREEN if done else BLUE)
+			var offset := Vector2(-35, -16)
+			if done and building.def_id == &"well":
+				offset = Vector2(-175, 6)
+			_label(point + offset, caption, GREEN if done else BLUE)
 	for queued in _pending.values():
 		for tile in queued.cells:
 			_tile(tile, Color("d0abff"))
 	if not active or plan == null:
-		_label(Vector2(22, 32), tr("Mieszkaniec → profesja → miejsce pracy"), GOLD)
+		if not _sandbox:
+			_label(Vector2(22, 32), tr("Mieszkaniec → profesja → miejsce pracy"), GOLD)
 		return
 	var color := GREEN if plan.result == &"accepted" else RED
 	for tile in plan.cells:
@@ -384,8 +414,11 @@ func _draw() -> void:
 		_tile(door, GOLD)
 	var definition: Buildings.Definition = Buildings.DEFINITIONS[kind]
 	var cost := definition.construction_cost[&"plank"]
-	draw_rect($Legend.get_rect(), Color("16232ef5"))
+	if _sandbox:
+		draw_set_transform(Vector2(0, 52))
+	draw_rect(Rect2(Vector2(12, 12), $Legend.size), Color("16232ef5"))
 	_label(Vector2(26, 38), tr("%s   ·   Deski: %d   ·   Plany: %d") % [tr(definition.name_key), cost, world.buildings.size()], GOLD)
-	_label(Vector2(26, 65), tr("Tab  Zmień     R  Obróć     LPM  Zatwierdź     Esc  Wyjdź"), Color.WHITE)
+	var controls := tr("Kliknij miejsce na mapie. Obrót i anulowanie znajdziesz po lewej.") if _sandbox else tr("Tab  Zmień     R  Obróć     LPM  Zatwierdź     Esc  Wyjdź")
+	_label(Vector2(26, 65), controls, Color.WHITE)
 	_label(Vector2(26, 91), _notice if _notice != "" else _reason(plan.result), BLUE if _notice != "" else color)
 	_label(Vector2(312, 91), tr("Żółte pole oznacza wejście"), GOLD)

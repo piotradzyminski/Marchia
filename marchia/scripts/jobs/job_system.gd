@@ -13,6 +13,9 @@ const Logistics := preload("res://scripts/jobs/logistics_system.gd")
 
 const PROFESSIONS := {
 	&"craftsman": preload("res://resources/professions/craftsman.tres"),
+	&"farmer": preload("res://resources/professions/farmer.tres"),
+	&"miller": preload("res://resources/professions/miller.tres"),
+	&"baker": preload("res://resources/professions/baker.tres"),
 	&"woodcutter": preload("res://resources/professions/woodcutter.tres"),
 	&"builder": preload("res://resources/professions/builder.tres"),
 	&"carrier": preload("res://resources/professions/carrier.tres"),
@@ -153,7 +156,8 @@ func post(kind: StringName, destination: int, duration_ticks: int, priority: int
 		return 0
 	if kind == &"construct" and _world.buildings[destination].stage != &"constructing":
 		return 0
-	if kind == &"delivery" and destination != _world.warehouse_id and logistics.shortage(_world.buildings.get(destination), item) == 0:
+	if kind == &"delivery" and destination != _world.warehouse_id and not logistics.is_well(destination) \
+			and logistics.shortage(_world.buildings.get(destination), item) == 0:
 		return 0
 	var job := State.JobState.new()
 	job.id = _world._allocate_id()
@@ -218,6 +222,8 @@ func _pick(unit: State.CharacterState, definition: Profession) -> State.JobState
 			continue
 		var queue: Array = _pending.get(kind, [])
 		if unit.assignment != 0:
+			if kind == &"produce" and unit.profession_id == &"carrier" and not logistics.is_well(unit.assignment):
+				continue
 			if kind == &"produce" and _world.buildings.has(unit.assignment) and _world.buildings[unit.assignment].production_paused:
 				continue
 			var assigned := at_station(kind, unit.assignment)
@@ -245,7 +251,8 @@ func _sync_site_jobs(unit: State.CharacterState) -> void:
 	if _by_station.has(logistics.station(unit.assignment)):
 		return
 	var site: State.BuildingState = _world.buildings.get(unit.assignment)
-	if unit.profession_id in [&"woodcutter", &"craftsman"]:
+	var drawing := unit.profession_id == &"carrier" and logistics.is_well(unit.assignment)
+	if drawing or unit.profession_id in [&"woodcutter", &"craftsman", &"farmer", &"miller", &"baker"]:
 		var recipe := production.recipe_for(unit.assignment)
 		if recipe == null or not recipe.accepts(unit.profession_id):
 			unit.idle_reason = &"invalid_target"
@@ -255,7 +262,7 @@ func _sync_site_jobs(unit: State.CharacterState) -> void:
 			post(&"produce", site.id, production.duration(recipe), site.priority)
 			return
 		unit.idle_reason = status
-		if status != &"no_input":
+		if status != &"no_input" and not drawing:
 			return
 	if unit.profession_id == &"builder" and buildings != null and site != null:
 		if _by_station.has(_station(&"construct", site.id)):
@@ -328,7 +335,7 @@ func plan() -> void:
 			var result := logistics.claim(job, unit)
 			if result != &"accepted":
 				unit.idle_reason = result
-				if result == &"no_demand":
+				if result in [&"no_demand", &"no_eligible_source"]:
 					cancel(job.id, result)
 				elif result not in [&"carrier_full", &"insufficient_carry_capacity"]:
 					_release(job, result, true)
@@ -340,7 +347,7 @@ func plan() -> void:
 func _goal(job: State.JobState) -> Vector2:
 	if job.phase == &"to_source":
 		return _nav.cell_to_world(job.pickup_cell)
-	var depot := job.phase == &"returning"
+	var depot := job.phase == &"returning" or (job.kind == &"delivery" and job.buffer_id == _world.warehouse_id)
 	return _nav.cell_to_world(_world.warehouse_access if depot else job.station)
 
 

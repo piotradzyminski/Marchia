@@ -3,14 +3,17 @@ extends PanelContainer
 const Selection := preload("res://scripts/presentation/selection.gd")
 const State := preload("res://scripts/core/world_state.gd")
 const Buildings := preload("res://scripts/buildings/building_system.gd")
-const ROLES := {&"builder": "Budowniczy", &"carrier": "Tragarz", &"woodcutter": "Drwal", &"craftsman": "Rzemieślnik"}
-const HINTS := {&"builder": "Kliknij plan budowy.", &"carrier": "Kliknij magazyn, tartak lub plan.",
+const ROLES := {&"builder": "Budowniczy", &"carrier": "Tragarz", &"woodcutter": "Drwal", &"craftsman": "Rzemieślnik",
+	&"farmer": "Rolnik", &"miller": "Młynarz", &"baker": "Piekarz"}
+const HINTS := {&"builder": "Kliknij plan budowy.", &"carrier": "Kliknij studnię, magazyn, warsztat lub plan.",
+	&"farmer": "Kliknij pole.", &"miller": "Kliknij młyn.", &"baker": "Kliknij piekarnię.",
 	&"woodcutter": "Kliknij obóz drwali lub tartak.", &"craftsman": "Kliknij tartak."}
 
 const GOLD := Color("ffda91")
 const UNIT_TABS := ["Potrzeby", "Profesja", "Umiejętności", "Informacje"]
 const SITE_TABS := ["Mieszkańcy", "Pracownicy", "Produkcja"]
-const ITEMS := {&"wood": "Drewno", &"plank": "Deski", &"shield": "Tarcza", &"spear": "Włócznia", &"long_spear": "Długa włócznia"}
+const ITEMS := {&"wood": "Drewno", &"plank": "Deski", &"shield": "Tarcza", &"spear": "Włócznia", &"long_spear": "Długa włócznia",
+	&"grain": "Zboże", &"flour": "Mąka", &"bread": "Chleb", &"water": "Woda"}
 const SLOTS := {&"head": "Głowa", &"torso": "Tułów", &"off_hand": "Lewa ręka", &"main_hand": "Prawa ręka", &"legs": "Nogi"}
 
 @onready var selection: Selection = $"../Selection"
@@ -121,7 +124,7 @@ func _ready() -> void:
 	_current.add_theme_font_size_override("font_size", 14)
 	_jobs.add_child(_current)
 	var grid := GridContainer.new()
-	grid.columns = 2
+	grid.columns = 4
 	_jobs.add_child(grid)
 	for role: StringName in ROLES:
 		var b := _button(role, tr(ROLES[role]))
@@ -381,7 +384,8 @@ func _staff_list() -> void:
 	for role: StringName in ROLES:
 		if session.runner.jobs.validate_assignment(role, _site_id) != &"accepted":
 			continue
-		var b := _button("Hire_" + role, "+ " + tr(ROLES[role]))
+		var caption := tr("Tragarz (nosiwoda)") if session.runner.jobs.logistics.is_well(_site_id) else tr(ROLES[role])
+		var b := _button("Hire_" + role, "+ " + caption)
 		b.pressed.connect(_hire.bind(role))
 		add.add_child(b)
 	for id: int in members:
@@ -474,6 +478,8 @@ func _production(site: State.BuildingState) -> String:
 		inputs.append("%d × %s" % [recipe.inputs[item], _item(item)])
 	for item in recipe.outputs:
 		outputs.append("%d × %s" % [recipe.outputs[item], _item(item)])
+	if recipe.renewable:
+		inputs.append(tr("Czerpanie wody") if site.def_id == &"well" else tr("Uprawa i zbiór"))
 	var extra := ""
 	if site.resource_id and session.world.resource_nodes.has(site.resource_id):
 		inputs.append(tr("1 × Drzewo"))
@@ -598,6 +604,8 @@ func _process(_delta: float) -> void:
 		var site := session.world.buildings[unit.assignment]
 		var definition: Buildings.Definition = Buildings.DEFINITIONS[site.def_id]
 		current += " · " + tr(definition.name_key)
+		if site.def_id == &"well" and unit.profession_id == &"carrier":
+			current += " · " + tr("Nosiwoda")
 	_current.text = current
 	for role in _buttons:
 		_buttons[role].set_pressed_no_signal(role == (_choice if _choice else unit.profession_id))

@@ -8,6 +8,10 @@ const Inventory := preload("res://scripts/inventory/inventory_system.gd")
 const Recipe := preload("res://scripts/content/recipe_def.gd")
 const RECIPES := {
 	&"saw_planks": preload("res://resources/recipes/saw_planks.tres"),
+	&"harvest_grain": preload("res://resources/recipes/harvest_grain.tres"),
+	&"grind_flour": preload("res://resources/recipes/grind_flour.tres"),
+	&"bake_bread": preload("res://resources/recipes/bake_bread.tres"),
+	&"draw_water": preload("res://resources/recipes/draw_water.tres"),
 	&"fell_tree": preload("res://resources/recipes/fell_tree.tres"),
 }
 

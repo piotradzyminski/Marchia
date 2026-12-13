@@ -22,6 +22,11 @@ func _init(world: State, inventory: Inventory, nav: Nav) -> void:
 	_nav = nav
 
 
+func is_well(destination: int) -> bool:
+	var site: State.BuildingState = _world.buildings.get(destination)
+	return site != null and site.stage == &"operational" and site.def_id == &"well"
+
+
 func station(destination: int) -> Vector2i:
 	if destination != 0 and destination == _world.warehouse_id and _world.inventory(destination) != null:
 		return _world.warehouse_access
@@ -67,7 +72,7 @@ func can_serve(unit: State.CharacterState, destination: int) -> bool:
 	if unit.profession_id == &"carrier":
 		return true
 	var site: State.BuildingState = _world.buildings.get(destination)
-	if unit.profession_id in [&"craftsman", &"woodcutter"] and site != null and site.stage == &"operational":
+	if unit.profession_id in [&"craftsman", &"woodcutter", &"miller", &"baker"] and site != null and site.stage == &"operational":
 		return not _world.assigned_workers.get(destination, {}).values().has(&"carrier")
 	return unit.profession_id == &"builder" and site != null and site.stage == &"waiting_materials"
 
@@ -102,6 +107,10 @@ func _collection(unit: State.CharacterState, offer: State.JobState, item_filter:
 	var best := INF
 	var best_id := 0
 	for site in _outputs():
+		if unit.assignment != _world.warehouse_id and site.id != unit.assignment:
+			continue
+		if unit.assignment == _world.warehouse_id and is_well(site.id) and _world.assigned_workers.get(site.id, {}).values().has(&"carrier"):
+			continue
 		var store := _output(site)
 		if store == null:
 			continue
@@ -138,7 +147,7 @@ func offer_for(unit: State.CharacterState, item_filter: StringName = &"") -> Sta
 	var offer := State.JobState.new()
 	offer.destination_id = unit.assignment
 	offer.station = station(unit.assignment)
-	if unit.assignment == _world.warehouse_id:
+	if unit.assignment == _world.warehouse_id or is_well(unit.assignment):
 		_collection(unit, offer, item_filter)
 		if offer.source_id == 0:
 			unit.idle_reason = &"no_eligible_source"
@@ -200,11 +209,13 @@ func claim(job: State.JobState, unit: State.CharacterState) -> StringName:
 func valid_target(job: State.JobState) -> bool:
 	if job.station != station(job.destination_id):
 		return false
-	if job.destination_id == _world.warehouse_id:
+	if job.destination_id == _world.warehouse_id or is_well(job.destination_id):
+		if job.buffer_id != _world.warehouse_id:
+			return false
 		if job.loaded:
-			return job.buffer_id == _world.warehouse_id
+			return true
 		var source := _world.inventory(job.source_id)
-		if source == null:
+		if source == null or (job.destination_id != _world.warehouse_id and source.owner_id != job.destination_id):
 			return false
 		var site: State.BuildingState = _world.buildings.get(source.owner_id, _world.salvage_sites.get(source.owner_id))
 		return _local(site) and site.stage in [&"operational", &"cancelled"] and _output(site) == source \
@@ -238,7 +249,7 @@ func pickup(job: State.JobState, unit: State.CharacterState) -> StringName:
 
 func unload(job: State.JobState, unit: State.CharacterState, returning: bool) -> StringName:
 	var phase := &"returning" if returning else &"to_destination"
-	var cell := _world.warehouse_access if returning else job.station
+	var cell := _world.warehouse_access if returning or job.buffer_id == _world.warehouse_id else job.station
 	if job.phase != phase or not job.loaded or not _present(job, unit, cell):
 		return &"invalid_delivery"
 	var target := _world.warehouse_id if returning else job.buffer_id

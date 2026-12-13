@@ -2,6 +2,70 @@ extends RefCounted
 
 
 # An empty string indicates success. Each check receives a fresh main scene.
+static func sandbox(scene: Node) -> String:
+	const Mouse := preload("res://tests/work_panel_tests.gd")
+	const Buttons := preload("res://tests/squad_panel_tests.gd")
+	var s: GameSession = scene.get_node("GameSession")
+	s.set_physics_process(false)
+	var w := s.world
+	var plans := scene.get_node("HUD/Plans")
+	var bar := scene.get_node("HUD/SettlementBar")
+	var panel: Mouse.WorkPanel = scene.get_node("HUD/WorkPanel")
+	var tree := scene.get_tree()
+	await tree.process_frame
+	await tree.process_frame
+	if w.character_ids().size() != 20 or not w.assigned_workers.is_empty() or not w.buildings.is_empty() \
+			or s.inventory.get_available(w.warehouse_id, &"plank") != 100 or w.resource_nodes[w.forest_id].remaining != 64:
+		return "Incorrect sandbox starting stock or residents."
+	for id in w.character_ids():
+		var unit := w.character(id)
+		if unit.profession_id or not s.navigation.is_walkable(unit.position_xz, 0.3):
+			return "Invalid spawn %d" % id
+	if s.navigation.is_walkable(s.navigation.cell_to_world(s.forest_cells.position)) or plans.active:
+		return "Forest or build mode incorrect."
+	Buttons._click(bar._speeds[0])
+	Buttons._click(plans._build)
+	await tree.process_frame
+	await tree.process_frame
+	for kind in s.buildings.DEFINITIONS:
+		if not plans._catalog.get_node(String(kind)).is_visible_in_tree():
+			return "Missing building " + kind
+	Buttons._click(plans._catalog.get_node("logging_camp"))
+	await tree.process_frame
+	await tree.process_frame
+	Buttons._click(plans._rotate_button)
+	if plans.turns != 1:
+		return "Rotate click failed."
+	Mouse._click_cell(panel, Vector2i(6, 8))
+	s.runner.step()
+	if s.runner.speed() != 0 or w.pending_commands.size() != 1 or not w.buildings.is_empty():
+		return "Active pause failed to queue plan."
+	for speed in [4, 2, 1]:
+		Buttons._click(bar._speeds[speed])
+		if s.runner.speed() != speed:
+			return "Speed button failed."
+	s.runner.step()
+	if w.buildings.size() != 1:
+		return "Queued building did not appear."
+	await Mouse._select(panel, 1)
+	Buttons._click(panel._buttons[&"builder"])
+	Mouse._click_cell(panel, Vector2i(6, 8))
+	for tick in 2400:
+		s.runner.step()
+	var camp: GameSession.State.BuildingState = w.buildings.values()[0]
+	if camp.stage != &"operational" or camp.resource_id != w.forest_id:
+		return "Sandbox construction or forest link failed."
+	Buttons._click(panel._buttons[&"woodcutter"])
+	Mouse._click_cell(panel, camp.cell)
+	for tick in 500:
+		s.runner.step()
+	await tree.process_frame
+	await tree.process_frame
+	if w.resource_nodes[w.forest_id].remaining != 63 or bar._labels[&"trees"].text != "63":
+		return "Forest counter did not update."
+	return ""
+
+
 static func camera(scene: Node) -> String:
 	var active := scene.get_viewport().get_camera_3d()
 	if active == null or active.projection != Camera3D.PROJECTION_ORTHOGONAL:

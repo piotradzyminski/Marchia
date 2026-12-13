@@ -7,7 +7,8 @@ const Entry := Inventory.Entry
 
 static func _balanced(session: Session) -> bool:
 	var world := session.world
-	var weights := {&"wood": 1, &"plank": 1, &"shield": 2, &"spear": 2, &"long_spear": 3}
+	var weights := {&"wood": 1, &"plank": 1, &"shield": 2, &"spear": 2, &"long_spear": 3,
+		&"grain": 1, &"flour": 1, &"bread": 1, &"water": 1}
 	var totals := {}
 	for id in world.inventory_ids():
 		var store := world.inventory(id)

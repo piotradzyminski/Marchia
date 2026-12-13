@@ -1,0 +1,12 @@
+[gd_scene format=3]
+
+[ext_resource type="PackedScene" path="res://scenes/main/main.tscn" id="1_main"]
+[ext_resource type="Script" path="res://scenes/debug/food_chain.gd" id="2_chain"]
+
+[node name="FoodChain" instance=ExtResource("1_main")]
+script = ExtResource("2_chain")
+
+[node name="GameSession" parent="." index="2"]
+initial_positions = PackedVector2Array(-6.5, 1.5, 0.5, 3.5, 5, 2, -2, 4, 2, 3, 4, 4, 1, 1)
+starting_depot = Vector2(0.5, 0.5)
+depot_capacity = 100

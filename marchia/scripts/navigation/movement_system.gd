@@ -236,7 +236,7 @@ func _follow_anchor(unit: State.CharacterState, trip: Travel) -> bool:
 
 # A completed row may block the last metres even when the terrain path is clear.
 # Search a bounded local grid once per attempt, at most one member per tick.
-func _detour(unit: State.CharacterState, trip: Travel, goal: Vector2) -> void:
+func _detour(unit: State.CharacterState, trip: Travel, goal: Vector2, shared_door := false) -> void:
 	_detour_tick = _world.tick
 	trip.tried_detour = true
 	var origin := unit.position_xz
@@ -245,7 +245,7 @@ func _detour(unit: State.CharacterState, trip: Travel, goal: Vector2) -> void:
 	for x in range(bin.x - 3, bin.x + 4):
 		for y in range(bin.y - 3, bin.y + 4):
 			for other: State.CharacterState in _bins.get(Vector2i(x, y), []):
-				if other != unit and other.order_queue.is_empty():
+				if other != unit and (other.order_queue.is_empty() or unit.order_queue[0].job_id != 0):
 					obstacles.append(other)
 	if obstacles.is_empty():
 		return
@@ -256,7 +256,11 @@ func _detour(unit: State.CharacterState, trip: Travel, goal: Vector2) -> void:
 		var cell := queue[cursor]
 		cursor += 1
 		var point := origin + Vector2(cell) * 0.4
-		if _can_step(point, goal, obstacles):
+		# Route to the existing shared service radius when the door itself is occupied.
+		# JobSystem still verifies actual access before pickup, work or unloading.
+		var approach := shared_door and cell != Vector2i.ZERO and point.distance_to(goal) <= 0.9 \
+				and _nav.segment_clear(point, goal, RADIUS)
+		if approach or _can_step(point, goal, obstacles):
 			while cell != Vector2i.ZERO:
 				trip.detour.append(origin + Vector2(cell) * 0.4)
 				cell = parent[cell]
@@ -322,7 +326,7 @@ func _advance(unit: State.CharacterState, trip: Travel) -> void:
 		# A stationary worker at a shared door may block the first leg out.
 		# Rejoin the current waypoint, never shortcut intervening terrain.
 		var waypoint := path.goal if trip.index >= path.waypoints.size() else path.waypoints[trip.index]
-		_detour(unit, trip, waypoint)
+		_detour(unit, trip, waypoint, waypoint == path.goal)
 	while not trip.detour.is_empty() and point.distance_to(trip.detour[-1]) < 0.01:
 		trip.detour.remove_at(trip.detour.size() - 1)
 		trip.stalled = 0

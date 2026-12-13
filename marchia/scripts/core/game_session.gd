@@ -22,6 +22,7 @@ const Buildings := preload("res://scripts/buildings/building_system.gd")
 @export var depot_capacity := 0
 var production: Production
 @export_range(1, 1000) var starting_trees := 3
+@export var forest_cells := Rect2i()
 var buildings: Buildings
 var world := State.new()
 var inventory := Inventory.new(world)
@@ -51,6 +52,15 @@ func new_game() -> void:
 	formations = runner.formations
 	for point in initial_positions:
 		world.create_character(point)
+	if forest_cells.has_area():
+		var cells: Array[Vector2i] = []
+		for x in range(forest_cells.position.x, forest_cells.end.x):
+			for y in range(forest_cells.position.y, forest_cells.end.y):
+				cells.append(Vector2i(x, y))
+		if navigation.set_footprint(-1 - obstacles.size(), cells):
+			world.forest_id = production.create_source(&"tree", starting_trees)
+		else:
+			push_error("Forest outside map bounds.")
 	if starting_depot.is_finite() and not _initialize_depot(starting_depot, starting_planks):
 		push_error("Invalid starting depot.")
 	if world_view != null:
@@ -61,6 +71,14 @@ func new_game() -> void:
 func _open_workplace(id: int) -> void:
 	var site := world.buildings[id]
 	match site.def_id:
+		&"field":
+			production.configure(id, &"harvest_grain")
+		&"mill":
+			production.configure(id, &"grind_flour")
+		&"bakery":
+			production.configure(id, &"bake_bread")
+		&"well":
+			production.configure(id, &"draw_water")
 		&"sawmill":
 			production.configure(id, &"saw_planks")
 		&"logging_camp":

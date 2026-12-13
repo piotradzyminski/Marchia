@@ -48,6 +48,10 @@ func interpolation() -> float:
 	return 1.0 if _speed == 0 else _tick_fraction
 
 
+func speed() -> int:
+	return _speed
+
+
 func set_speed(multiplier: int) -> bool:
 	if multiplier not in [0, 1, 2, 4]:
 		return false

@@ -7,6 +7,10 @@ const State := preload("res://scripts/core/world_state.gd")
 const Item := preload("res://scripts/content/item_def.gd")
 const ITEMS := [
 	preload("res://resources/items/wood.tres"),
+	preload("res://resources/items/grain.tres"),
+	preload("res://resources/items/flour.tres"),
+	preload("res://resources/items/bread.tres"),
+	preload("res://resources/items/water.tres"),
 	preload("res://resources/items/plank.tres"),
 	preload("res://resources/items/shield.tres"),
 	preload("res://resources/items/spear.tres"),

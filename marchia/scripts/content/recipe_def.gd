@@ -9,6 +9,7 @@ extends Resource
 @export var inputs: Dictionary[StringName, int] = {}
 @export var outputs: Dictionary[StringName, int] = {}
 @export var source_kind: StringName
+@export var renewable := false
 
 
 func accepts(profession: StringName) -> bool:
@@ -18,7 +19,7 @@ func accepts(profession: StringName) -> bool:
 func is_valid() -> bool:
 	if id.is_empty() or required_job.is_empty() or building_tags.is_empty() or building_tags.has(&""):
 		return false
-	if duration_world_minutes <= 0 or outputs.is_empty() or (inputs.is_empty() and source_kind.is_empty()):
+	if duration_world_minutes <= 0 or outputs.is_empty() or renewable != (inputs.is_empty() and source_kind.is_empty()):
 		return false
 	for amounts: Dictionary in [inputs, outputs]:
 		for item: StringName in amounts:

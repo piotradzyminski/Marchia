@@ -13,6 +13,7 @@ const InventoryTests = preload("res://tests/inventory_tests.gd")
 const StorageTests = preload("res://tests/storage_tests.gd")
 const BuildingTests = preload("res://tests/building_tests.gd")
 const JobTests = preload("res://tests/job_tests.gd")
+const FoodChainTests = preload("res://tests/food_chain_tests.gd")
 const WoodChainTests = preload("res://tests/wood_chain_tests.gd")
 const Management = preload("res://tests/management_tests.gd")
 const WorkPanelTests = preload("res://tests/work_panel_tests.gd")
@@ -37,6 +38,7 @@ func _main_tests() -> Array[Callable]:
 
 func _tests() -> Array[Callable]:
 	var tests := _main_tests()
+	tests.append(MainTests.sandbox)
 	tests.append_array([CameraTests.movement, CameraTests.zoom, CameraTests.picking])
 	tests.append_array([SessionTests.registry, SessionTests.invalid_data,
 		SessionTests.reconstruction, SessionTests.reset_session])
@@ -65,6 +67,8 @@ func _tests() -> Array[Callable]:
 		JobTests.job_cleanup, JobTests.claim_timeout, JobTests.job_shortcut])
 	tests.append_array([Management.group_details, Management.building_management, Management.home_management, Management.cargo_details])
 	tests.append_array([WoodChainTests.wood_chain, WoodChainTests.wood_chain_staggered, WorkPanelTests.mouse_build, WorkPanelTests.mouse_sawmill])
+	tests.append_array([FoodChainTests.build_well, FoodChainTests.food_chain, FoodChainTests.mill_carrier,
+		FoodChainTests.busy_doors, FoodChainTests.distant_bakery])
 	tests.append_array([ProductionTests.stock_target, ProductionTests.shared_target,
 		ProductionTests.eco_t08, ProductionTests.eco_t09, ProductionTests.eco_t10,
 		ProductionTests.production_interruption, ProductionTests.extraction, ProductionTests.production_reconfigure, ProductionTests.production_lab])
@@ -83,8 +87,12 @@ func _run() -> void:
 	for test in tests:
 		seed(TEST_SEED)
 		var main_path: String = ProjectSettings.get_setting("application/run/main_scene", "")
+		# Existing component tests use the three-resident fixture. Smoke and sandbox
+		# tests exercise the actual F5 scene configured in project.godot.
+		if test not in _main_tests() and test != MainTests.sandbox:
+			main_path = "res://scenes/main/main.tscn"
 		if main_path.is_empty() or change_scene_to_file(main_path) != OK:
-			push_error("Cannot load the configured main scene.")
+			push_error("Cannot load scene: " + main_path)
 			quit(1)
 			return
 		await scene_changed
