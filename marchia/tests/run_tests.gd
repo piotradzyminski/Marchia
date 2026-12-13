@@ -14,6 +14,7 @@ const StorageTests = preload("res://tests/storage_tests.gd")
 const BuildingTests = preload("res://tests/building_tests.gd")
 const JobTests = preload("res://tests/job_tests.gd")
 const WoodChainTests = preload("res://tests/wood_chain_tests.gd")
+const Management = preload("res://tests/management_tests.gd")
 const WorkPanelTests = preload("res://tests/work_panel_tests.gd")
 const ProductionTests = preload("res://tests/production_tests.gd")
 const Construction = preload("res://tests/construction_tests.gd")
@@ -62,6 +63,7 @@ func _tests() -> Array[Callable]:
 		BuildingTests.plan_access, BuildingTests.plan_shortcuts, BuildingTests.plan_controls])
 	tests.append_array([JobTests.workstation, JobTests.direct_priority, JobTests.job_board,
 		JobTests.job_cleanup, JobTests.claim_timeout, JobTests.job_shortcut])
+	tests.append_array([Management.group_details, Management.building_management, Management.home_management, Management.cargo_details])
 	tests.append_array([WoodChainTests.wood_chain, WoodChainTests.wood_chain_staggered, WorkPanelTests.mouse_build, WorkPanelTests.mouse_sawmill])
 	tests.append_array([ProductionTests.eco_t08, ProductionTests.eco_t09, ProductionTests.eco_t10,
 		ProductionTests.production_interruption, ProductionTests.extraction, ProductionTests.production_reconfigure, ProductionTests.production_lab])

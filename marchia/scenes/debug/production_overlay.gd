@@ -123,7 +123,7 @@ func _draw() -> void:
 		var output := w.inventory(site.output_inventory_id)
 		var pos := _point(site.cell) + Vector2(-82, -40)
 		if mill and w.forest_id:
-			pos = _point(site.cell) + Vector2(-82, 64)
+			pos = _point(site.cell) + Vector2(-243, 6)
 		var title := tr("Tartak") if mill else tr("Obóz drwali")
 		_label(pos, title + " · " + _status(site), tint)
 		var counts := tr("Drewno %d · deski %d/4") % [w.inventory(site.input_inventory_id).stacks.get(&"wood", 0), output.stacks.get(&"plank", 0)] if mill else tr("Drzewa %d · drewno %d/2") % [w.resource_nodes[site.resource_id].remaining, output.stacks.get(&"wood", 0)]

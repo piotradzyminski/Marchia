@@ -154,6 +154,7 @@ offset_bottom = 106.0
 mouse_force_pass_scroll_events = false
 
 [node name="WorkPanel" type="PanelContainer" parent="HUD"]
+z_index = 5
 visible = false
 anchor_left = 1.0
 anchor_top = 1.0

@@ -85,6 +85,14 @@ static func mouse_sawmill(scene: Node) -> String:
 	Buttons._click(panel._buttons[&"woodcutter"])
 	if panel._choice != &"woodcutter":
 		return "Button miss %s %s" % [panel.get_global_rect(), panel._buttons[&"woodcutter"].get_global_rect()]
+	# The expanded HUD can cover this fixture at the default window aspect.
+	# Clicking its background must never issue an assignment.
+	var edge := panel.global_position + Vector2(6, 6)
+	Gestures._gesture(panel.get_viewport(), edge, edge)
+	if not s.world.pending_commands.is_empty() or panel._choice != &"woodcutter" or panel.selection.selected_ids() != [1]:
+		return "Management panel leaked a click."
+	var point := s.navigation.cell_to_world(site.cell)
+	panel.selection.rig.center_on(Vector3(point.x, 0, point.y))
 	_click_cell(panel, site.cell)
 	Jobs._advance(s, 1000)
 	if s.world.character(1).profession_id != &"woodcutter" or s.inventory.get_available(site.output_inventory_id, &"plank") != 4:

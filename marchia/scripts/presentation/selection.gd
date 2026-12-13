@@ -151,6 +151,10 @@ func _select(toggle: bool) -> void:
 		if Rect2(center - half, 2 * half).has_point(_start) and distance < nearest:
 			nearest = distance
 			hits.assign([id])
+	if click and not toggle and building_id and not hits.is_empty():
+		var manager := get_node_or_null("../WorkPanel")
+		if manager != null and manager.try_hire(hits[0]):
+			return
 	building_id = 0
 	if click and not toggle:
 		var panel := get_node_or_null("../WorkPanel")

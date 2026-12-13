@@ -8,7 +8,6 @@ const HINTS := {&"builder": "Kliknij plan budowy.", &"carrier": "Kliknij magazyn
 	&"woodcutter": "Kliknij obóz drwali lub tartak.", &"craftsman": "Kliknij tartak."}
 
 const GOLD := Color("ffda91")
-const MINT := Color("8bddca")
 const UNIT_TABS := ["Potrzeby", "Profesja", "Umiejętności", "Informacje"]
 const SITE_TABS := ["Mieszkańcy", "Pracownicy", "Produkcja"]
 const ITEMS := {&"wood": "Drewno", &"plank": "Deski", &"shield": "Tarcza", &"spear": "Włócznia", &"long_spear": "Długa włócznia"}
@@ -40,12 +39,17 @@ var _unit_tab := 1
 var _site_tab := 1
 var _pack_tab := 0
 var _members: Dictionary = {}
+var _hiring: StringName
+var _staff_site := 0
+var _staff_stage: StringName
+var _staff_info: Label
 var _active_style := StyleBoxFlat.new()
 
 
 func _ready() -> void:
+	custom_minimum_size = Vector2(816, 172)
 	var style := StyleBoxFlat.new()
-	style.bg_color = Color("14212cfc")
+	style.bg_color = Color("14212c")
 	style.border_color = Color("92764d")
 	style.set_border_width_all(1)
 	style.set_corner_radius_all(8)
@@ -171,6 +175,7 @@ func _switch(strip: HBoxContainer, index: int) -> void:
 		_choice = &""
 	else:
 		_site_tab = index
+		_hiring = &""
 	_details.get_v_scroll_bar().value = 0
 
 
@@ -183,6 +188,7 @@ func _reset() -> void:
 	_ids.clear()
 	_site_id = 0
 	_members.clear()
+	_staff_site = 0
 	_track(0)
 	hide()
 	session.runner.command_processed.connect(_processed)
@@ -190,6 +196,7 @@ func _reset() -> void:
 
 func _track(id: int) -> void:
 	_worker = id
+	_hiring = &""
 	selection.active_id = id
 	_choice = &""
 	_sequence = 0
@@ -320,14 +327,27 @@ func _storage(id: int, label: String) -> String:
 
 func _staff_list() -> void:
 	var members: Dictionary = session.world.assigned_workers.get(_site_id, {})
-	if _members == members and _staff.get_child_count():
+	var site: State.BuildingState = session.world.buildings.get(_site_id)
+	var stage := site.stage if site else &"warehouse"
+	if _staff_site == _site_id and _staff_stage == stage and _members == members and _staff.get_child_count():
+		_staff_info.text = _staff_message(members.size())
 		return
+	_staff_site = _site_id
+	_staff_stage = stage
 	_members = members.duplicate()
 	_clear(_staff)
-	var label := Label.new()
-	label.text = tr("Pracownicy: %d") % members.size()
-	label.add_theme_font_size_override("font_size", 14)
-	_staff.add_child(label)
+	_staff_info = Label.new()
+	_staff_info.text = _staff_message(members.size())
+	_staff_info.add_theme_font_size_override("font_size", 14)
+	_staff.add_child(_staff_info)
+	var add := HBoxContainer.new()
+	_staff.add_child(add)
+	for role: StringName in ROLES:
+		if session.runner.jobs.validate_assignment(role, _site_id) != &"accepted":
+			continue
+		var b := _button("Hire_" + role, "+ " + tr(ROLES[role]))
+		b.pressed.connect(_hire.bind(role))
+		add.add_child(b)
 	for id: int in members:
 		var line := HBoxContainer.new()
 		_staff.add_child(line)
@@ -338,11 +358,31 @@ func _staff_list() -> void:
 		remove.size_flags_horizontal = Control.SIZE_SHRINK_END
 		remove.pressed.connect(_remove_worker.bind(id))
 		line.add_child(remove)
-	var hint := Label.new()
-	hint.text = tr("Aby dodać pracownika, wybierz go na mapie,\nnastępnie wybierz profesję i kliknij budynek.")
-	hint.add_theme_font_size_override("font_size", 13)
-	hint.modulate = Color("9ed8fa")
-	_staff.add_child(hint)
+
+
+func _staff_message(count: int) -> String:
+	if _hiring:
+		return tr("%s · kliknij mieszkańca na mapie") % tr(ROLES[_hiring])
+	if _sequence:
+		return tr("Przydział w kolejce.")
+	return _error if _error else tr("Pracownicy: %d") % count
+
+
+func _hire(role: StringName) -> void:
+	_hiring = &"" if _hiring == role else role
+	_error = ""
+
+
+func try_hire(id: int) -> bool:
+	if not _hiring or not _site_id or _site_id != selection.building_id:
+		return false
+	var sequence := session.world.next_sequence
+	if session.runner.submit_assignment(id, _hiring, _site_id) == &"accepted":
+		_sequence = sequence
+	else:
+		_error = tr("Przydział jest niedostępny.")
+	_hiring = &""
+	return true
 
 
 func _remove_worker(id: int) -> void:
@@ -395,18 +435,23 @@ func _building(site: State.BuildingState) -> void:
 	_site_tabs.get_child(2).visible = productive
 	if not _site_tabs.get_child(_site_tab).visible:
 		_site_tab = 0 if home else 1
+		_hiring = &""
 	_highlight(_site_tabs, _site_tab)
 	_title.text = tr("Budynek %d") % _site_id
 	var title := tr("Magazyn")
 	var status := tr("Odbiór produktów")
 	if site == null:
-		_inventory.text = _storage(_site_id, tr("Zapasy"))
+		var stock := _storage(_site_id, tr("Zapasy"))
+		if _inventory.text != stock:
+			_inventory.text = stock
 	else:
 		var definition: Buildings.Definition = Buildings.DEFINITIONS[site.def_id]
 		title = tr(definition.name_key)
-		_inventory.text = _storage(site.input_inventory_id, tr("Wejście") if productive else tr("Zapasy"))
+		var stock := _storage(site.input_inventory_id, tr("Wejście") if productive else tr("Zapasy"))
 		if site.output_inventory_id:
-			_inventory.text += "\n" + _storage(site.output_inventory_id, tr("Wyjście"))
+			stock += "\n" + _storage(site.output_inventory_id, tr("Wyjście"))
+		if _inventory.text != stock:
+			_inventory.text = stock
 		status = tr("Gotowy")
 		if site.stage != &"operational":
 			status = tr("Budowa · %d%%") % floori(100.0 * site.work_done / definition.work_ticks)
@@ -439,7 +484,6 @@ func _process(_delta: float) -> void:
 		_staff.get_parent().hide()
 		_jobs.hide()
 		_details.hide()
-		reset_size()
 	if not visible:
 		return
 	queue_redraw()
@@ -452,7 +496,9 @@ func _process(_delta: float) -> void:
 		_portraits.get_child(i).set_pressed_no_signal(ids[i] == _worker)
 	_highlight(_pack_tabs, _pack_tab)
 	_highlight(_unit_tabs, _unit_tab)
-	_inventory.text = _equipment(unit)
+	var equipment := _equipment(unit)
+	if _inventory.text != equipment:
+		_inventory.text = equipment
 	_jobs.visible = _unit_tab == 1
 	_details.visible = not _jobs.visible
 	match _unit_tab:
@@ -478,16 +524,18 @@ func _process(_delta: float) -> void:
 		_hint.text = tr("Przydział w kolejce.")
 	elif _choice:
 		_hint.text = tr(HINTS[_choice])
-	elif unit.assignment:
+	elif unit.assignment or unit.recovery_job_id or unit.active_job_id:
 		_hint.text = _status(unit)
 	else:
 		_hint.text = tr("Wybierz profesję i kliknij miejsce pracy na mapie.")
 
 
 func _status(unit: State.CharacterState) -> String:
-	var job: State.JobState = session.world.jobs.get(unit.active_job_id)
+	var job: State.JobState = session.world.jobs.get(unit.recovery_job_id if unit.recovery_job_id else unit.active_job_id)
 	if job != null:
 		if job.kind == &"delivery":
+			if job.phase == &"recovery":
+				return tr("Ładunek czeka na zwrot.")
 			return tr("Transport · %d szt.") % job.amount if job.loaded else tr("W drodze po materiały")
 		if job.phase == &"working":
 			return tr("Praca · %d%%") % floori(100.0 * job.progress / job.duration_ticks)

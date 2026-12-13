@@ -1,0 +1,158 @@
+extends RefCounted
+
+const SessionState := preload("res://scripts/core/world_state.gd")
+const Mouse := preload("res://tests/work_panel_tests.gd")
+const Buttons := preload("res://tests/squad_panel_tests.gd")
+const Gestures := preload("res://tests/selection_tests.gd")
+const Jobs := preload("res://tests/job_tests.gd")
+const Management := preload("res://scripts/presentation/work_panel.gd")
+
+
+static func _refresh(panel: Management) -> void:
+	for i in 3:
+		await panel.get_tree().process_frame
+
+
+static func group_details(scene: Node) -> String:
+	var p: Management = scene.get_node("HUD/WorkPanel")
+	var s := p.session
+	s.set_physics_process(false)
+	await Mouse._select(p, 1)
+	var at := Gestures._feet(p.selection, 2)
+	Gestures._gesture(p.get_viewport(), at, at, true)
+	await _refresh(p)
+	if p._portraits.get_child_count() != 2 or p._worker != 1:
+		return "Missing portraits."
+	Buttons._click(p._pack_tabs.get_child(1))
+	Buttons._click(p._unit_tabs.get_child(3))
+	Buttons._click(p._portraits.get_child(1))
+	await _refresh(p)
+	if p.selection.selected_ids() != [1,2] or p._worker != 2 or p._pack_tab != 1 or p._unit_tab != 3 \
+			or not p._details.text.contains("Mieszkaniec 2") or not p._inventory.text.contains("Trzymany"):
+		return "Switching portraits lost group or tab state."
+	Buttons._click(p._pack_tabs.get_child(0))
+	await _refresh(p)
+	if not p._inventory.text.contains("Nogi") or not p._inventory.text.contains("Głowa") or p._unit_tab != 3:
+		return "Slots and details not independent."
+	Gestures._gesture(p.get_viewport(), Vector2.ONE, Vector2.ONE)
+	await _refresh(p)
+	if p.visible or not s.world.pending_commands.is_empty():
+		return "UI leaked input or did not close."
+	return ""
+
+
+static func building_management(scene: Node) -> String:
+	var tree := scene.get_tree()
+	if tree.change_scene_to_file("res://scenes/debug/wood_chain.tscn") != OK:
+		return "Cannot load scene."
+	await tree.scene_changed
+	var p: Management = tree.current_scene.get_node("HUD/WorkPanel")
+	var s := p.session
+	s.set_physics_process(false)
+	var w := s.world
+	var sites := {}
+	for site in w.buildings.values():
+		sites[site.def_id] = site
+	var camp: SessionState.BuildingState = sites[&"logging_camp"]
+	var mill: SessionState.BuildingState = sites[&"sawmill"]
+	Mouse._click_cell(p, camp.cell)
+	await _refresh(p)
+	if p._site_id != camp.id or p._site_tabs.get_child(0).visible or not p._site_tabs.get_child(2).visible:
+		return "Invalid building tabs."
+	s.runner.set_speed(0)
+	var hire := p.find_child("Hire_woodcutter", true, false) as Button
+	if hire == null:
+		return "No hiring button."
+	Buttons._click(hire)
+	await Mouse._select(p, 1)
+	if w.pending_commands.size() != 1 or w.character(1).assignment or p._site_id != camp.id:
+		return "Hiring bypassed pause or closed building."
+	s.runner.set_speed(1)
+	Jobs._advance(s, 220)
+	Buttons._click(p._site_tabs.get_child(2))
+	await _refresh(p)
+	if p._site_tab != 2 or not p._details.text.contains("Drewno") or not p._details.text.contains("%"):
+		return "No live production details."
+	Mouse._click_cell(p, mill.cell)
+	await _refresh(p)
+	if p._site_tab != 2 or p._site_id != mill.id or not p._details.text.contains("Deski"):
+		return "Switching sites lost production tab."
+	Jobs._advance(s, 450)
+	Mouse._click_cell(p, camp.cell)
+	await _refresh(p)
+	if not p._inventory.text.contains("Drewno   × 2"):
+		return "Output not visible."
+	Mouse._click_cell(p, w.warehouse_access)
+	await _refresh(p)
+	if p._inventory.text.contains("Drewno") or p._site_tab != 1 or p._site_tabs.get_child(2).visible:
+		return "Global stock or wrong depot tabs."
+	Mouse._click_cell(p, camp.cell)
+	await _refresh(p)
+	var inspect := p.find_child("Worker1", true, false) as Button
+	if inspect == null:
+		return "Staff list missing."
+	Buttons._click(inspect)
+	await _refresh(p)
+	if p._worker != 1 or p._site_id or p.selection.selected_ids() != [1]:
+		return "Staff entry did not open worker."
+	Mouse._click_cell(p, camp.cell)
+	await _refresh(p)
+	if p._site_id != camp.id or not w.pending_commands.is_empty():
+		return "Inspecting site changed the selected worker assignment."
+	Buttons._click(p.find_child("Remove1", true, false))
+	s.runner.step()
+	if w.character(1).assignment:
+		return "Staff removal failed."
+	var hut: SessionState.BuildingState = sites[&"hut"]
+	Mouse._click_cell(p, hut.cell)
+	await _refresh(p)
+	if p._site_tabs.get_child(0).visible:
+		return "Unfinished hut showed residents."
+	s.runner.submit_cancel_building(hut.id)
+	s.runner.step()
+	await _refresh(p)
+	if p.visible or p.selection.building_id:
+		return "Stale building selection."
+	return ""
+
+
+static func home_management(scene: Node) -> String:
+	var p: Management = scene.get_node("HUD/WorkPanel")
+	var s := Jobs._setup(scene)
+	s.set_physics_process(false)
+	await _refresh(p)
+	Buttons._click(scene.get_node("HUD/Plans")._build)
+	var hut := s.world.buildings[Jobs._site(s, 9)]
+	Mouse._click_cell(p, hut.cell)
+	await _refresh(p)
+	if p._site_id != hut.id or p._site_tab != 1:
+		return "Cannot inspect active construction."
+	s.runner.submit_assignment(1, &"builder", hut.id)
+	Jobs._advance(s, 1300)
+	await _refresh(p)
+	if hut.stage != &"operational" or p._site_tab or not p._site_tabs.get_child(0).is_visible_in_tree() \
+			or p._site_tabs.get_child(1).visible or p._site_tabs.get_child(2).visible:
+		return "Completed home did not switch to residents."
+	return ""
+
+
+static func cargo_details(scene: Node) -> String:
+	var p: Management = scene.get_node("HUD/WorkPanel")
+	const logistics := preload("res://tests/logistics_tests.gd")
+	var s := logistics._setup(scene)
+	s.set_physics_process(false)
+	await _refresh(p)
+	Buttons._click(scene.get_node("HUD/Plans")._build)
+	var job := logistics._loaded(s)
+	if job == null:
+		return "Missing cargo."
+	await Mouse._select(p, 1)
+	Buttons._click(p._pack_tabs.get_child(1))
+	await _refresh(p)
+	if p._inventory.text.count("Deski") != 1 or not p._inventory.text.contains("Pusto") or not p._inventory.text.contains("× 4"):
+		return "Carried materials counted twice."
+	Jobs._advance(s, 600)
+	await _refresh(p)
+	if p._inventory.text.contains("Deski"):
+		return "Delivered cargo still shown."
+	return ""

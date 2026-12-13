@@ -1,7 +1,7 @@
 class_name ItemDef
 extends Resource
 
-const SLOTS := [&"main_hand", &"off_hand", &"head", &"torso", &"utility"]
+const SLOTS := [&"main_hand", &"off_hand", &"head", &"torso", &"legs"]
 
 @export var id: StringName
 @export var name_key: StringName
