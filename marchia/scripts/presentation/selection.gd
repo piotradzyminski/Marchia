@@ -52,6 +52,26 @@ func selected_ids() -> Array[int]:
 	return _selected.filter(_eligible)
 
 
+func selected_squad() -> Session.State.SquadState:
+	var ids := selected_ids()
+	if ids.is_empty():
+		return null
+	var group := session.world.squad(session.world.character(ids[0]).squad_id)
+	if group == null or group.member_ids.size() != ids.size():
+		return null
+	for id in ids:
+		if session.world.character(id).squad_id != group.id:
+			return null
+	return group
+
+
+func select_squad(id: int) -> void:
+	var group := session.world.squad(id)
+	if group != null and group.owner_id == Session.State.PLAYER_ID:
+		_cancel_drag()
+		_selected.assign(group.member_ids)
+
+
 func _process(_delta: float) -> void:
 	if not _selected.is_empty():
 		for i in range(_selected.size() - 1, -1, -1):

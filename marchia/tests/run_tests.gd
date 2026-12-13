@@ -9,6 +9,11 @@ const NavTests = preload("res://tests/navigation_tests.gd")
 const MovementTests = preload("res://tests/movement_tests.gd")
 const OrderTests = preload("res://tests/order_tests.gd")
 const ScenarioTests = preload("res://tests/rts_twenty_tests.gd")
+const InventoryTests = preload("res://tests/inventory_tests.gd")
+const SquadTests = preload("res://tests/squad_tests.gd")
+const FormationTests = preload("res://tests/formation_tests.gd")
+const StanceTests = preload("res://tests/stance_tests.gd")
+const PanelTests = preload("res://tests/squad_panel_tests.gd")
 const TEST_SEED := 42
 
 
@@ -35,6 +40,13 @@ func _tests() -> Array[Callable]:
 		MovementTests.failures, MovementTests.replanning, MovementTests.group])
 	tests.append_array([OrderTests.march, OrderTests.controls, OrderTests.input_guards])
 	tests.append_array([ScenarioTests.building, ScenarioTests.twenty])
+	tests.append_array([InventoryTests.balance, InventoryTests.hands,
+		InventoryTests.validation, InventoryTests.lifecycle])
+	tests.append_array([SquadTests.membership, SquadTests.orders, SquadTests.control_group])
+	tests.append_array([FormationTests.geometry, FormationTests.assignment])
+	tests.append_array([FormationTests.cohesion, FormationTests.squad_passage, FormationTests.open_march])
+	tests.append_array([StanceTests.missing_equipment, StanceTests.shield_wall, StanceTests.brace])
+	tests.append_array([PanelTests.panel_creation, PanelTests.panel_eight])
 	return tests
 
 

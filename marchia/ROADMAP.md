@@ -23,7 +23,7 @@ Roadmapa jest operacyjną listą zadań dla właściciela projektu i Codex, nie 
 |---|---|---|---|
 | M0 — Fundament | Uruchamialny projekt, testy, kamera i próbka grafiki 2.5D | Import, uruchomienie, A15 | DONE |
 | M1 — Jednostki | 20 indywidualnych postaci sterowanych jak w RTS | A01–A02 | DONE |
-| M2 — Formacje | Oddział 8 osób porusza się i formuje rzeczywiste szyki | A03–A04 (test postaw, retest w M4) | TODO |
+| M2 — Formacje | Oddział 8 osób porusza się i formuje rzeczywiste szyki | A03–A04 (test postaw, retest w M4) | DONE |
 | M3 — Gospodarka | Budowanie, praca, fizyczne dostawy i trzy łańcuchy produkcji | A05–A07 | TODO |
 | M4 — RPG i walka | Zadanie u sąsiada, handel, mobilizacja i starcie | A08–A10 | TODO |
 | M5 — Integracja | Grywalna pętla dwóch osad, czas i zapis | A11–A12, A14 | TODO |
@@ -72,12 +72,12 @@ Nie ustalono terminów ani budżetu; nie należy traktować liczby zadań jako o
 
 | ID | Priorytet | Zadanie | Zależności | Kryterium akceptacji | Status |
 |---|---|---|---|---|---|
-| M2-01 | P0 | Definicje przedmiotów, sloty wyposażenia i minimalny `InventorySystem` | M1 | Tarcza i broń drzewcowa to rzeczywiste przedmioty; wyposażanie przez jeden system, nie tworzy ani nie gubi sztuk; odmowa konfliktu slotów | TODO |
-| M2-02 | P0 | Trwałe oddziały, członkostwo i rozkazy grupowe | M2-01 | Jedna postać należy najwyżej do jednego oddziału; zmiana składu zachowuje ID; grupa kontrolna pozostaje osobnym pojęciem | TODO |
-| M2-03 | P0 | Geometria slotów, front, podgląd i przydział pozycji | M2-02 | Linia i kolumna z unikatowymi slotami, poprawny obrót, niepełne rzędy wycentrowane; test n=1,2,7,8,24 | TODO |
-| M2-04 | P0 | Marsz w szyku, spójność, przejście w luźny marsz, przegrupowanie | M2-03 | Oddział 8 osób pokonuje przewężenie i odtwarza szyk; `formed` przy cohesion >0,8, opuszczenie przy <0,6 według TDD; brak wymuszania slotów poza mapą | TODO |
-| M2-05 | P0 | Mur tarcz i stacjonarna postawa broni drzewcowej | M2-04 | Obsadzony wymaganym sprzętem front, gotowość i kierunek; odmowa bez wyposażenia; ruch/utrata warunku wyłącza efekt postawy; test syntetycznego celu | TODO |
-| M2-06 | P1 | Panel oddziału, rozkazy formacji i retest | M2-05 | Gracz może wybrać szyk, skierować oddział i przegrupować go bez debug konsoli; A03–A04; widoczne powody odmowy | TODO |
+| M2-01 | P0 | Definicje przedmiotów, sloty wyposażenia i minimalny `InventorySystem` | M1 | Tarcza i broń drzewcowa to rzeczywiste przedmioty; wyposażanie przez jeden system, nie tworzy ani nie gubi sztuk; odmowa konfliktu slotów | DONE |
+| M2-02 | P0 | Trwałe oddziały, członkostwo i rozkazy grupowe | M2-01 | Jedna postać należy najwyżej do jednego oddziału; zmiana składu zachowuje ID; grupa kontrolna pozostaje osobnym pojęciem | DONE |
+| M2-03 | P0 | Geometria slotów, front, podgląd i przydział pozycji | M2-02 | Linia i kolumna z unikatowymi slotami, poprawny obrót, niepełne rzędy wycentrowane; test n=1,2,7,8,24 | DONE |
+| M2-04 | P0 | Marsz w szyku, spójność, przejście w luźny marsz, przegrupowanie | M2-03 | Oddział 8 osób pokonuje przewężenie i odtwarza szyk; `formed` przy cohesion >0,8, opuszczenie przy <0,6 według TDD; brak wymuszania slotów poza mapą | DONE |
+| M2-05 | P0 | Mur tarcz i stacjonarna postawa broni drzewcowej | M2-04 | Obsadzony wymaganym sprzętem front, gotowość i kierunek; odmowa bez wyposażenia; ruch/utrata warunku wyłącza efekt postawy; test syntetycznego celu | DONE |
+| M2-06 | P1 | Panel oddziału, rozkazy formacji i retest | M2-05 | Gracz może wybrać szyk, skierować oddział i przegrupować go bez debug konsoli; A03–A04; widoczne powody odmowy | DONE |
 
 **Granica etapu:** pełne piki, kawaleria, kliny i zaawansowane szarże w backlogu. W M2 sprawdzamy kontrakt gotowości do obrony; faktyczne skutki trafień i strat w M4. Minimalny InventorySystem rozwijamy w M3, bez równoległego drugiego właściciela zapasów.
 
@@ -184,8 +184,8 @@ Kryteria są skrótem GDD §15.2 i TDD §17.2. Testy poszczególnych zadań nie 
 |---|---|---|---|
 | A01 — Sterowanie | M1-07 | Testy ID/rozkazów, ręczna selekcja 20 jednostek, grupy i kolejka | PASS · [M1-07](docs/benchmarks/m1-07.md) |
 | A02 — Nawigacja | M1-07 | Test przeszkody, przewężenia, braku trasy i dotarcia | PASS · [M1-07](docs/benchmarks/m1-07.md) |
-| A03 — Formacje | M2-06 | Test 8 osób, sloty, obrót, marsz i przegrupowanie | Niewykonane |
-| A04 — Wyposażenie | M2-06; retest M4-05/08 | Próby z/bez sprzętu; utrata warunku; kierunkowe skutki trafienia | Niewykonane |
+| A03 — Formacje | M2-06 | Test 8 osób, sloty, obrót, marsz i przegrupowanie | PASS · squad_passage, panel_eight |
+| A04 — Wyposażenie | M2-06; retest M4-05/08 | Próby z/bez sprzętu; utrata warunku; kierunkowe skutki trafienia | PASS M2 · stance_tests, panel_creation, panel_eight. Obrażenia do retestu M4 |
 | A05 — Budowa | M3-12 | Fizyczna dostawa, praca, ukończenie, anulowanie | Niewykonane |
 | A06 — Produkcja | M3-12 | Co najmniej trzy pełne cykle chleba i bilans | Niewykonane |
 | A07 — Integralność towarów | M3-12 | Konkurencja o zapas, pełny cel, anulowanie, zniszczenie celu | Niewykonane |
@@ -258,6 +258,12 @@ Właściciel wykonuje testy ręczne w Godot, kiedy agent nie ma GUI, i przekazuj
 | 2026-12-13 | M1-05 | DONE | MovementSystem, krok 30 Hz, promień 0,3 m, roboczo 2,4 m/s. Lokalne omijanie, rezerwacje przewężeń, dwa ponowienia, wyniki arrived/no_path/blocked. Godot 4.8, import i start 0, runner 32/32, smoke 3/3. Próby przejścia w obu kierunkach, blokady, zmiana trasy, pauza i grupa. Cztery klatki obejścia skał po podaniu polecenia z testu oraz logi w .godot/m1-05-*. PPM w M1-06, pełne A02 w M1-07. | M1-06 |
 | 2026-12-13 | M1-06 | DONE | F5, PPM zastępuje marsz, Shift+PPM dodaje cel, X zatrzymuje, H utrzymuje pozycję. Znaczniki celów i podgląd kolejki. Godot 4.8, import 0, runner 35/35, smoke 3/3, graficzna próba marszu i H z aktywnym zegarem, A15 7/7 PNG zgodnych. Lokalne logi .godot/m1-06-*.log. Test trzech mieszkańców, A01–A02 pozostają do M1-07. | M1-07 |
 | 2026-12-13 | M1-07 | DONE | [Scena 20, A01–A02 i profil ruchu](docs/benchmarks/m1-07.md). Godot 4.8, import 0, runner 37/37, smoke 3/3, 20/20 postaci przy obu celach. Profile 50/200 przy 1× i 4× bez końcowych blokad. A13 otwarte. | M2-01 |
+| 2026-12-13 | M2-01 | DONE | ItemDef i trzy zasoby w resources/items, InventorySystem oraz stan plecaków i slotów. Godot 4.8, import i start 0, runner 41/41, smoke 3/3. Testy bilansu, konfliktów rąk, własności, pojemności i resetu w tests/inventory_tests.gd. Robocze masy i limity stosów. Sprzęt inicjalizowany przez scenariusz, bez panelu. Usunięcie postaci z przedmiotami zablokowane do czasu obsługi odzysku. Logi .godot/m2-01-*.log. | M2-02 |
+| 2026-12-13 | M2-02 | DONE | Oddziały w WorldState, FormationSystem i submit_squad. Pierwszy członek dowodzi, po odejściu zastępuje go pierwszy pozostały. Zmiana składu unieważnia oczekujący rozkaz przed przekazaniem postaciom. Testy członkostwa, pauzy i niezależności Ctrl+1 w tests/squad_tests.gd. Godot 4.8, import i start 0, runner 44/44, smoke 3/3. Bez panelu oddziałów. | M2-03 |
+| 2026-12-13 | M2-03 | DONE | Linia i kolumna, rozstaw 1 m, przydział najbliższych wolnych pozycji według ID. F6 scenes/debug/formation_preview.tscn, mysz, Tab, R. Sprawdzono kadr linii, blokady terenu i obrót w testach dla n=1,2,7,8,24. Godot 4.8, import i start 0, runner 46/46, smoke 3/3. A03 otwarte. | M2-04 |
+| 2026-12-13 | M2-04 | DONE | Marsz według najwolniejszego członka, luźne przejście i przegrupowanie. Test 8/8 przez korytarz szerokości 1 m, powrót spójności do 1,0, po zamknięciu przejścia no_path. Kontrola progów, pauzy, kolejki i hold w tests/formation_tests.gd. Godot 4.8, import i start bez błędów, runner 49/49, smoke 3/3. Sterowanie przez submit_squad, panel i A03 do M2-06. | M2-05 |
+| 2026-12-13 | M2-05 | DONE | Mur tarcz i brace, wymagania wyposażenia frontu, kontrola kierunku i gotowości. F6 formation_preview.tscn, Tab zmienia szyk i pokazuje braki. Robocze wartości w resources/formations. Testy syntetyczne, wymiana przedmiotów, marsz i utrata spójności w tests/stance_tests.gd. Godot 4.8, import i obie sceny 0, runner 52/52, smoke 3/3. A04 do M2-06 i ponownie z obrażeniami w M4. | M2-06 |
+| 2026-12-13 | M2-06 | DONE | F5 tworzenie oddziału z zaznaczenia. F6 scenes/debug/squad_eight.tscn, wybór szyku, R obrót, PPM ustawienie, Esc anulowanie, przegrupowanie. Sprawdzono cztery szyki, powrót członka, odmowę bez wyposażenia, pauzę i separację UI. Poprawiono przydział miejsc i lokalne omijanie zajętego szeregu. Godot 4.8, import i start 0, runner 54/54 headless i Forward+, smoke 3/3. Logi .godot/m2-06-*.log. A03 i A04 w zakresie M2 zaliczone, obrażenia do retestu w M4. | M3-01 |
 
 Wzór wpisu po realizacji zadania (usunąć symbole zastępcze w nowym wpisie):
 

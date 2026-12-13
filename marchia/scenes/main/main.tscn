@@ -5,6 +5,7 @@
 [ext_resource type="Script" path="res://scripts/presentation/world_view.gd" id="3_view"]
 [ext_resource type="Script" path="res://scripts/presentation/selection.gd" id="4_selection"]
 [ext_resource type="Script" path="res://scripts/presentation/order_input.gd" id="5_orders"]
+[ext_resource type="Script" path="res://scripts/presentation/squad_panel.gd" id="6_squad"]
 
 [sub_resource type="BoxShape3D" id="Shape_ground"]
 size = Vector3(24, 0.4, 24)
@@ -128,5 +129,14 @@ rig = NodePath("../../CameraRig")
 show_behind_parent = true
 process_physics_priority = -1
 script = ExtResource("5_orders")
+
+[node name="SquadPanel" type="PanelContainer" parent="HUD"]
+visible = false
+offset_left = 16.0
+offset_top = 54.0
+offset_right = 280.0
+offset_bottom = 54.0
+mouse_force_pass_scroll_events = false
+script = ExtResource("6_squad")
 
 [connection signal="gui_input" from="HUD/Panel" to="HUD/Selection" method="on_panel_input"]

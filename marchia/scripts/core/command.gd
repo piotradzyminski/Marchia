@@ -2,6 +2,11 @@ class_name Command
 extends RefCounted
 
 var sequence: int = 0
+var squad_id := 0
+var squad_revision := 0
+var formation_anchor := Vector2.INF
+var formation_id: StringName
+var front := Vector2.ZERO
 var issuer_id: int
 var type: StringName
 var entity_ids: PackedInt64Array

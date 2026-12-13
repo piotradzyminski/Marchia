@@ -9,6 +9,8 @@ const BUCKET := 2.0
 const MAX_RETRIES := 2
 
 class Travel:
+	var detour := PackedVector2Array()
+	var tried_detour := false
 	var path: Nav.Request
 	var index := 0
 	var best := INF
@@ -17,6 +19,7 @@ class Travel:
 	var ready := false
 	var gates: Array[Vector2i] = []
 	var reserved := false
+	var waiting_for := 0
 
 
 var _world: State
@@ -26,6 +29,7 @@ var _bins: Dictionary[Vector2i, Array] = {}
 var _reservations: Dictionary[Vector2i, int] = {}
 var _step_length: float
 var _stall_ticks: int
+var _detour_tick := -1
 
 
 func _init(world: State, nav: Nav, hz: int) -> void:
@@ -123,11 +127,18 @@ func _must_wait(trip: Travel, point: Vector2) -> bool:
 			_release(trip)
 			trip.gates.clear()
 		return false
-	if point.distance_to(_nav.cell_to_world(trip.gates.front())) > 2.4:
+	var distance := point.distance_to(_nav.cell_to_world(trip.gates.front()))
+	if distance > 3.5:
 		return false
 	for cell in trip.gates:
 		if _reservations.has(cell):
+			# A new occupant means the queue advanced, not a failed route.
+			if trip.waiting_for != _reservations[cell]:
+				trip.waiting_for = _reservations[cell]
+				trip.stalled = 0
 			return true
+	if distance > 2.4:
+		return false
 	for cell in trip.gates:
 		_reservations[cell] = trip.path.agent_id
 	trip.reserved = true
@@ -160,10 +171,19 @@ func _can_step(start: Vector2, end: Vector2, nearby: Array[State.CharacterState]
 	return true
 
 
+func _stride(unit: State.CharacterState) -> float:
+	var order := unit.order_queue[0]
+	if order.formation_anchor.is_finite() and unit.squad_id == order.squad_id:
+		var group := _world.squad(unit.squad_id)
+		if group != null and order.squad_revision == group.revision:
+			return _step_length * group.speed_factor
+	return _step_length
+
+
 func _move(unit: State.CharacterState, target: Vector2) -> void:
 	var start := unit.position_xz
 	var nearby := _neighbors(unit)
-	var desired := start.move_toward(target, _step_length) - start
+	var desired := start.move_toward(target, _stride(unit)) - start
 	# Both agents prefer their own right when approaching head-on.
 	for angle: float in [0.0, 0.65, 1.2, 1.65, -0.65, -1.2, -1.65]:
 		var delta := desired.rotated(angle)
@@ -172,6 +192,71 @@ func _move(unit: State.CharacterState, target: Vector2) -> void:
 			unit.position_xz = end
 			unit.facing = delta.normalized()
 			return
+
+
+func _follow_anchor(unit: State.CharacterState, trip: Travel) -> bool:
+	var order := unit.order_queue[0]
+	if not order.formation_anchor.is_finite() or not trip.gates.is_empty():
+		return false
+	var group := _world.squad(unit.squad_id)
+	if group == null or group.march_sequence != order.sequence or group.formation_state != &"moving":
+		return false
+	# Keep at most one step ahead while slower members wait for the path budget.
+	var next := group.anchor_xz.move_toward(group.march_goal, _stride(unit))
+	var target := group.slot_assignments[unit.id] + (next - group.anchor_xz)
+	if unit.position_xz.distance_to(target) <= 0.001:
+		return true
+	if not _nav.segment_clear(unit.position_xz, target, RADIUS):
+		return false
+	var before := unit.position_xz
+	_move(unit, target)
+	if before == unit.position_xz:
+		trip.stalled += 1
+		if trip.stalled > _stall_ticks:
+			_retry(unit, trip)
+	else:
+		trip.stalled = 0
+	return true
+
+
+# A completed row may block the last metres even when the terrain path is clear.
+# Search a bounded local grid once per attempt, at most one member per tick.
+func _detour(unit: State.CharacterState, trip: Travel) -> void:
+	_detour_tick = _world.tick
+	trip.tried_detour = true
+	var origin := unit.position_xz
+	var goal := trip.path.goal
+	var bin := _bucket(origin)
+	var obstacles: Array[State.CharacterState] = []
+	for x in range(bin.x - 3, bin.x + 4):
+		for y in range(bin.y - 3, bin.y + 4):
+			for other: State.CharacterState in _bins.get(Vector2i(x, y), []):
+				if other != unit and other.order_queue.is_empty():
+					obstacles.append(other)
+	if obstacles.is_empty():
+		return
+	var queue: Array[Vector2i] = [Vector2i.ZERO]
+	var parent := {Vector2i.ZERO: Vector2i.ZERO}
+	var cursor := 0
+	while cursor < queue.size():
+		var cell := queue[cursor]
+		cursor += 1
+		var point := origin + Vector2(cell) * 0.4
+		if _can_step(point, goal, obstacles):
+			while cell != Vector2i.ZERO:
+				trip.detour.append(origin + Vector2(cell) * 0.4)
+				cell = parent[cell]
+			trip.stalled = 0
+			return
+		for offset: Vector2i in [Vector2i.RIGHT, Vector2i.DOWN, Vector2i.LEFT, Vector2i.UP]:
+			var neighbor := cell + offset
+			if parent.has(neighbor):
+				continue
+			if absi(neighbor.x) > 10 or absi(neighbor.y) > 10:
+				continue
+			if _can_step(point, origin + Vector2(neighbor) * 0.4, obstacles):
+				parent[neighbor] = cell
+				queue.append(neighbor)
 
 
 func _advance(unit: State.CharacterState, trip: Travel) -> void:
@@ -201,12 +286,32 @@ func _advance(unit: State.CharacterState, trip: Travel) -> void:
 		_find_gates(trip)
 	var point := unit.position_xz
 	if point.distance_to(path.goal) <= 0.001:
+		var order := unit.order_queue[0]
+		var group := _world.squad(unit.squad_id)
+		if order.formation_anchor.is_finite() and group != null and group.id == order.squad_id and group.revision == order.squad_revision:
+			unit.facing = group.facing
 		_finish(unit, &"arrived")
 		return
 	if _must_wait(trip, point):
 		trip.stalled += 1
+		if trip.stalled > _stall_ticks + ceili((trip.gates.size() + 3.5) / _step_length):
+			_retry(unit, trip)
+		return
+	if _follow_anchor(unit, trip):
+		return
+	if trip.stalled >= 12 and not trip.tried_detour and _detour_tick != _world.tick \
+			and unit.order_queue[0].formation_anchor.is_finite() and trip.gates.is_empty() \
+			and point.distance_to(path.goal) <= 4.0:
+		_detour(unit, trip)
+	while not trip.detour.is_empty() and point.distance_to(trip.detour[-1]) < 0.01:
+		trip.detour.remove_at(trip.detour.size() - 1)
+		trip.stalled = 0
+	if not trip.detour.is_empty():
+		trip.stalled += 1
 		if trip.stalled > _stall_ticks:
 			_retry(unit, trip)
+		else:
+			_move(unit, trip.detour[-1])
 		return
 	# Skip cell centers only when the swept disc fits along the shortcut.
 	var count := path.waypoints.size()

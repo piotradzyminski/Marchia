@@ -7,9 +7,12 @@ const State := preload("res://scripts/core/world_state.gd")
 const Order := preload("res://scripts/core/command.gd")
 const Navigation := preload("res://scripts/navigation/navigation_service.gd")
 const Movement := preload("res://scripts/navigation/movement_system.gd")
+const Formations := preload("res://scripts/formations/formation_system.gd")
+const Inventory := preload("res://scripts/inventory/inventory_system.gd")
 const TICKS_PER_SECOND := 30
 const MAX_STEPS := 4
 
+var formations: Formations
 var _world: State
 var _navigation: Navigation
 var _movement: Movement
@@ -18,11 +21,12 @@ var _tick_fraction := 0.0
 var slowdown_count := 0
 
 
-func _init(world: State, navigation: Navigation = null) -> void:
+func _init(world: State, navigation: Navigation = null, inventory: Inventory = null) -> void:
 	_world = world
 	_navigation = navigation
 	if navigation != null:
 		_movement = Movement.new(world, navigation, TICKS_PER_SECOND)
+		formations = Formations.new(world, navigation, inventory)
 
 
 func cancel_path(id: int) -> void:
@@ -66,6 +70,17 @@ func advance(delta: float) -> int:
 	return count
 
 
+func submit_squad(issuer_id: int, squad_id: int, kind: StringName,
+		target: Vector2 = Vector2.ZERO, mode: StringName = &"replace") -> StringName:
+	var squad := _world.squad(squad_id)
+	if squad == null:
+		return &"invalid_squad"
+	var command := Order.new(issuer_id, kind, squad.member_ids, target, mode)
+	command.squad_id = squad.id
+	command.squad_revision = squad.revision
+	return submit(command)
+
+
 func submit(command: Order) -> StringName:
 	var result := _validate(command)
 	if result != &"accepted":
@@ -73,16 +88,44 @@ func submit(command: Order) -> StringName:
 	var queued := Order.new(command.issuer_id, command.type, command.entity_ids,
 		command.target_position, command.queue_mode)
 	queued.sequence = _world.next_sequence
+	queued.squad_id = command.squad_id
+	queued.squad_revision = command.squad_revision
+	queued.formation_id = command.formation_id
+	queued.front = command.front
 	_world.next_sequence += 1
 	_world.pending_commands.append(queued)
 	return result
 
 
 func _validate(command: Order) -> StringName:
-	if command == null or command.type not in [&"move", &"stop", &"hold"]:
+	if command == null or command.type not in [&"move", &"stop", &"hold", &"create_squad", &"form"]:
 		return &"unsupported_command"
+	if command.type in [&"create_squad", &"form"] and formations == null:
+		return &"unsupported_command"
+	if command.type == &"form" and command.squad_id == 0:
+		return &"invalid_squad"
 	if command.issuer_id <= 0:
 		return &"invalid_issuer"
+	if command.squad_id != 0:
+		var squad := _world.squad(command.squad_id)
+		if squad == null:
+			return &"invalid_squad"
+		if squad.owner_id != command.issuer_id:
+			return &"not_owned"
+		if squad.revision != command.squad_revision or squad.member_ids != command.entity_ids:
+			return &"squad_changed"
+		if command.type == &"form":
+			var layout := formations.preview(squad.id, command.formation_id, command.target_position, command.front)
+			if layout == null:
+				return &"invalid_formation"
+			if layout.missing > 0:
+				return &"missing_equipment"
+			if not layout.blocked.is_empty():
+				return &"blocked"
+		if command.type == &"move" and squad.formation_id != &"" and formations != null:
+			var check := formations.validate_goal(squad, command.target_position)
+			if check != &"accepted":
+				return check
 	if command.queue_mode != &"replace" and (command.type != &"move" or command.queue_mode != &"append"):
 		return &"invalid_queue_mode"
 	if not command.target_position.is_finite():
@@ -98,6 +141,8 @@ func _validate(command: Order) -> StringName:
 			return &"not_owned"
 		if not character.alive:
 			return &"not_alive"
+		if command.type == &"create_squad" and character.squad_id != 0:
+			return &"already_assigned"
 		seen[id] = true
 	return &"accepted"
 
@@ -113,10 +158,21 @@ func step() -> void:
 	for command in batch:
 		# Ownership or membership may have changed since submission.
 		var result := _validate(command)
+		if result == &"accepted" and command.type == &"create_squad":
+			var created := formations.create_squad(command.issuer_id, command.entity_ids)
+			results.append(&"accepted" if created != 0 else &"invalid_squad")
+			continue
+		if result == &"accepted" and command.type == &"form":
+			result = formations.assign_slots(command.issuer_id, command.squad_id,
+				command.formation_id, command.target_position, command.front)
+			if result == &"accepted":
+				command.type = &"move"
 		results.append(result)
 		if result == &"accepted":
 			var slots: Array[Vector2] = []
-			if command.type == &"move" and _movement != null and command.entity_ids.size() > 1:
+			var squad := _world.squad(command.squad_id)
+			var march := command.type == &"move" and squad != null and squad.formation_id != &"" and formations != null
+			if not march and command.type == &"move" and _movement != null and command.entity_ids.size() > 1:
 				slots = _movement.destinations(command.target_position, command.entity_ids.size())
 			for id in command.entity_ids:
 				var unit := _world.character(id)
@@ -129,14 +185,24 @@ func step() -> void:
 					unit.previous_xz = unit.position_xz
 					continue
 				var order := command
-				if not slots.is_empty():
-					order = Order.new(command.issuer_id, command.type, [id], slots.pop_back(), command.queue_mode)
+				if march or not slots.is_empty():
+					var goal: Vector2
+					if march:
+						goal = command.target_position + (squad.slot_assignments[id] - squad.anchor_xz)
+					else:
+						goal = slots.pop_back()
+					order = Order.new(command.issuer_id, command.type, [id], goal, command.queue_mode)
+					if march:
+						order.formation_anchor = command.target_position
 					order.sequence = command.sequence
+					order.squad_id = command.squad_id
+					order.squad_revision = command.squad_revision
 				orders.append(order)
 				if orders.size() == 1 and _movement != null:
 					_movement.begin(unit)
 	if _navigation != null:
 		_navigation.process_tick()
 		_movement.step()
+		formations.step()
 	for i in batch.size():
 		command_processed.emit(batch[i].sequence, results[i])

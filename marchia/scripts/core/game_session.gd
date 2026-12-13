@@ -7,12 +7,16 @@ const State := preload("res://scripts/core/world_state.gd")
 const View := preload("res://scripts/presentation/world_view.gd")
 const Runner := preload("res://scripts/core/simulation_runner.gd")
 const Navigation := preload("res://scripts/navigation/navigation_service.gd")
+const Inventory := preload("res://scripts/inventory/inventory_system.gd")
+const Formations := preload("res://scripts/formations/formation_system.gd")
 
 @export var world_view: View
 @export var initial_positions: PackedVector2Array
 @export var map_bounds := Rect2i(-12, -12, 24, 24)
 @export var obstacles: Array[MeshInstance3D] = []
 var world := State.new()
+var inventory := Inventory.new(world)
+var formations: Formations
 var runner := Runner.new(world)
 var navigation: Navigation
 
@@ -23,9 +27,11 @@ func _ready() -> void:
 
 func new_game() -> void:
 	world = State.new()
+	inventory = Inventory.new(world)
 	navigation = Navigation.new(map_bounds)
 	_register_obstacles()
-	runner = Runner.new(world, navigation)
+	runner = Runner.new(world, navigation, inventory)
+	formations = runner.formations
 	for point in initial_positions:
 		world.create_character(point)
 	if world_view != null:
