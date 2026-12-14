@@ -143,6 +143,7 @@ static func job_board(scene: Node) -> String:
 		return "Explicit station assignment ignored."
 	session.inventory.initialize_backpack(1, 2, {&"plank": 1})
 	var pack := unit.inventory_id
+	session.inventory.consume(session.world.warehouse_id, &"plank", 20, &"export")
 	runner.submit_assignment(1, &"carrier", session.world.warehouse_id)
 	_advance(session, 6)
 	if unit != session.world.character(1) or unit.previous_profession_id != &"builder" or unit.active_job_id:
@@ -228,7 +229,10 @@ static func job_shortcut(scene: Node) -> String:
 	session.runner.step()
 	Gestures._key(view, KEY_J)
 	await scene.get_tree().process_frame
-	_advance(session, 450)
+	for tick in 450:
+		session.runner.step()
+		if session.world.jobs.size() == 1 and session.world.jobs.values()[0].phase == &"complete":
+			break
 	if session.world.jobs.size() != 1:
 		return "J did not post a job."
 	var job: Session.State.JobState = session.world.jobs.values()[0]

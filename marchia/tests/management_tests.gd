@@ -13,6 +13,48 @@ static func _refresh(panel: Management) -> void:
 		await panel.get_tree().process_frame
 
 
+static func profession_group(scene: Node) -> String:
+	var p: Management = scene.get_node("HUD/WorkPanel")
+	var s := p.session
+	s.set_physics_process(false)
+	var outside := s.create_character(Vector2(100, 100))
+	for id in [1, 2, outside]:
+		s.runner.submit_assignment(id, &"carrier")
+	s.runner.step()
+	await Mouse._select(p, 2)
+	var event := InputEventMouseButton.new()
+	event.position = Gestures._feet(p.selection, 2) + Vector2.UP * 6
+	event.button_index = MOUSE_BUTTON_LEFT
+	event.pressed = true
+	event.double_click = true
+	p.get_viewport().push_input(event, true)
+	Gestures._button(p.get_viewport(), event.position, false)
+	await _refresh(p)
+	if p.selection.selected_ids() != [1, 2] or p._worker != 2:
+		return "Double click did not isolate the visible profession."
+	s.runner.set_speed(0)
+	await Mouse.choose(p, &"farmer")
+	if s.world.pending_commands.size() != 2 or s.world.character(1).profession_id != &"carrier":
+		return "Group profession bypassed pause."
+	s.runner.set_speed(1)
+	s.runner.step()
+	for id in [1, 2]:
+		if s.world.character(id).profession_id != &"farmer":
+			return "Group profession did not apply to both residents."
+	if s.world.character(outside).profession_id != &"carrier" or s.world.character(3).profession_id:
+		return "Profession change leaked outside selection."
+	s.enable_building_test()
+	s.runner.set_speed(0)
+	s.runner.submit_assignment(1, &"carrier", s.world.warehouse_id)
+	await Mouse.choose(p, &"baker")
+	s.runner.set_speed(1)
+	s.runner.step()
+	if not s.world.warehouse_id or s.world.character(1).assignment != s.world.warehouse_id or s.world.character(2).profession_id != &"baker":
+		return "Group change overwrote a queued employment."
+
+	return ""
+
+
 static func group_details(scene: Node) -> String:
 	var p: Management = scene.get_node("HUD/WorkPanel")
 	var s := p.session
@@ -187,4 +229,41 @@ static func cargo_details(scene: Node) -> String:
 	await _refresh(p)
 	if p._inventory.text.contains("Deski"):
 		return "Delivered cargo still shown."
+	return ""
+
+
+static func upgrade_button(scene: Node) -> String:
+	var s := Jobs._setup(scene)
+	s.set_physics_process(false)
+	var p: Management = scene.get_node("HUD/WorkPanel")
+	var hut := preload("res://tests/food_chain_tests.gd")._open(s, &"hut", 9)
+	await _refresh(p)
+	Mouse._click_cell(p, hut.cell)
+	await _refresh(p)
+	if not p._upgrade.is_visible_in_tree():
+		return "Missing upgrade button."
+	s.runner.set_speed(0)
+	Buttons._click(p._upgrade)
+	if hut.stage != &"operational" or s.world.pending_commands.size() != 1:
+		return "Upgrade bypassed pause."
+	s.runner.set_speed(1)
+	s.runner.step()
+	if s.runner.submit_upgrade(hut.id) == &"accepted":
+		return "Duplicate upgrade accepted."
+	s.runner.submit_assignment(1, &"builder", hut.id)
+	for tick in 1000:
+		s.runner.step()
+		if hut.work_done:
+			break
+	if not hut.work_done:
+		return "No partial upgrade."
+	s.runner.submit_cancel_building(hut.id)
+	s.runner.step()
+	if hut.level != 1 or hut.stage != &"operational" or not s.world.buildings.has(hut.id) or s.world.salvage_sites.is_empty():
+		return "Cancelled upgrade destroyed original hut."
+	s.runner.submit_upgrade(hut.id)
+	Jobs._advance(s, 1600)
+	await _refresh(p)
+	if hut.level != 2 or p._upgrade.visible or not p._site_card.text.contains("Chata II") or s.runner.submit_upgrade(hut.id) == &"accepted":
+		return "Hut did not reach tier II."
 	return ""

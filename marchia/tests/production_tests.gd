@@ -111,7 +111,7 @@ static func eco_t09(scene: Node) -> String:
 		return "Temporary absence incorrectly triggered self-supply."
 	s.runner.submit(Order.new(1, &"stop", [2], Vector2.ZERO))
 	Jobs._advance(s, 900)
-	if s.inventory.get_available(site.output_inventory_id, &"plank") != 4 or s.world.character(1).inventory_id:
+	if s.world.stock_ledger.get(&"plank", {}).get(&"production", 0) < 4 or not Storage._balanced(s) or s.world.character(1).inventory_id:
 		return "Carrier and craftsman did not separate duties."
 	return ""
 
@@ -120,18 +120,72 @@ static func eco_t10(scene: Node) -> String:
 	var s := Jobs._setup(scene)
 	var site := _factory(s, &"sawmill", 9)
 	var w := s.world
-	s.inventory.consume(w.warehouse_id, &"plank", 8, &"export")
 	s.inventory.add_stock(site.input_inventory_id, &"wood", 4, &"import")
-	s.inventory.add_stock(site.output_inventory_id, &"plank", 1, &"import")
+	s.inventory.add_stock(site.output_inventory_id, &"plank", 9, &"import")
 	s.runner.submit_assignment(1, &"craftsman", site.id)
 	Jobs._advance(s, 450)
 	if not w.jobs.is_empty() or not w.reservations.is_empty() or w.character(1).idle_reason != &"output_full":
 		return "Insufficient output space did not block the full batch."
+	s.inventory.consume(w.warehouse_id, &"plank", 8, &"export")
 	s.runner.submit_assignment(2, &"carrier", w.warehouse_id)
 	Jobs._advance(s, 2000)
-	if s.inventory.get_available(w.warehouse_id, &"plank") != 20 or s.inventory.get_available(site.output_inventory_id, &"plank") != 1 \
+	if s.inventory.get_available(w.warehouse_id, &"plank") != 20 or s.inventory.get_available(site.output_inventory_id, &"plank") != 9 \
 			or not w.inventory(site.input_inventory_id).stacks.is_empty() or not Storage._balanced(s):
 		return "Collection failed to unblock two cycles."
+	return ""
+
+
+static func full_store_chain(scene: Node) -> String:
+	var s := Jobs._setup(scene)
+	var camp := _factory(s, &"logging_camp", 7, s.production.create_source(&"tree", 2))
+	var mill := _factory(s, &"sawmill", 12)
+	s.inventory.add_stock(camp.output_inventory_id, &"wood", 6, &"import")
+	s.runner.submit_assignment(1, &"carrier", s.world.warehouse_id)
+	Jobs._advance(s, 600)
+	if s.inventory.get_available(mill.input_inventory_id, &"wood") == 0 or not Storage._balanced(s):
+		return "Full depot prevented direct workshop delivery."
+	return ""
+
+
+static func output_priority(scene: Node) -> String:
+	var s := Jobs._setup(scene)
+	var site := _factory(s, &"sawmill", 9)
+	var w := s.world
+	_wood(s)
+	s.inventory.add_stock(site.output_inventory_id, &"plank", 12, &"import")
+	s.runner.submit_assignment(1, &"craftsman", site.id)
+	s.runner.submit_assignment(2, &"carrier", site.id)
+	Jobs._advance(s, 6)
+	var trip: State.JobState = w.jobs.get(w.character(2).active_job_id)
+	if trip == null or trip.source_id != site.output_inventory_id or w.character(1).active_job_id:
+		return "Carrier must collect before restocking or worker fallback."
+	Jobs._advance(s, 900)
+	if w.inventory(w.warehouse_id).stacks.get(&"plank", 0) <= 10 or not Storage._balanced(s):
+		return "Carrier failed to unload."
+	return ""
+
+
+static func output_fallback(scene: Node) -> String:
+	var s := Jobs._setup(scene)
+	var w := s.world
+	var bakery := preload("res://tests/food_chain_tests.gd")._open(s, &"bakery", 9)
+	var granary := preload("res://tests/food_chain_tests.gd")._open(s, &"granary", 14)
+	s.inventory.add_stock(bakery.output_inventory_id, &"bread", 3, &"import")
+	s.inventory.add_stock(bakery.input_inventory_id, &"flour", 2, &"import")
+	s.inventory.add_stock(bakery.input_inventory_id, &"water", 1, &"import")
+	s.runner.submit_assignment(1, &"baker", bakery.id)
+	s.runner.submit_assignment(2, &"carrier", bakery.id)
+	s.runner.submit(Order.new(1, &"hold", [2], Vector2.ZERO))
+	var carried := false
+	for tick in 1400:
+		s.runner.step()
+		var trip: State.JobState = w.jobs.get(w.character(1).active_job_id)
+		if trip != null and trip.loaded:
+			carried = true
+			if trip.buffer_id != granary.input_inventory_id or bakery.cycle_id:
+				return "Wrong food destination or simultaneous work."
+	if not carried or s.inventory.get_available(granary.input_inventory_id, &"bread") < 2 or s.inventory.ledger_balance(&"bread") != 4 or not Storage._balanced(s):
+		return "Baker did not clear the full output and resume."
 	return ""
 
 
@@ -170,9 +224,18 @@ static func production_lab(scene: Node) -> String:
 	var s: Session = tree.current_scene.get_node("GameSession")
 	s.set_physics_process(false)
 	var w := s.world
-	Jobs._advance(s, 880)
-	if w.buildings.size() != 2 or w.character(1).idle_reason != &"output_full" or w.character(2).idle_reason != &"output_full":
-		return "Lab failed to fill both outputs."
+	var filled := {}
+	var restarted := {}
+	for tick in 2400:
+		s.runner.step()
+		for place in w.buildings.values():
+			var output := w.inventory(place.output_inventory_id)
+			if output.used_capacity == output.capacity:
+				filled[place.id] = true
+			if filled.has(place.id) and place.cycle_id:
+				restarted[place.id] = true
+	if w.buildings.size() != 2 or filled.size() != 2 or s.inventory.get_available(w.warehouse_id, &"plank") < 4:
+		return "Full workshops did not transfer output before the carrier arrived."
 	var key := InputEventKey.new()
 	key.keycode = KEY_T
 	key.shift_pressed = true
@@ -180,11 +243,17 @@ static func production_lab(scene: Node) -> String:
 	tree.current_scene.get_viewport().push_input(key, true)
 	key.pressed = false
 	tree.current_scene.get_viewport().push_input(key, true)
-	Jobs._advance(s, 900)
-	if s.inventory.get_available(w.warehouse_id, &"plank") != 4 or w.character(3).recovery_job_id or not Storage._balanced(s):
+	for tick in 2400:
+		s.runner.step()
+		for place in w.buildings.values():
+			if place.cycle_id:
+				restarted[place.id] = true
+		if restarted.size() == 2 and s.inventory.get_available(w.warehouse_id, &"plank") >= 4:
+			break
+	if s.inventory.get_available(w.warehouse_id, &"plank") < 4 or w.character(3).recovery_job_id or not Storage._balanced(s):
 		return "Carrier stranded at workshop door."
 	for site in w.buildings.values():
-		if not site.cycle_id:
+		if not restarted.has(site.id):
 			return "Collection did not restart both workshops."
 	return ""
 

@@ -86,4 +86,8 @@ func _process(_delta: float) -> void:
 	var forest: Session.State.ResourceNodeState = world.resource_nodes.get(world.forest_id)
 	_labels[&"trees"].text = str(forest.remaining if forest else 0)
 	for item: StringName in ITEMS:
-		_labels[item].text = str(session.inventory.get_available(world.warehouse_id, item))
+		var available := session.inventory.get_available(world.warehouse_id, item)
+		for site in world.buildings.values():
+			if session.runner.jobs.logistics.is_store(site.id) and site.owner_id == Session.State.PLAYER_ID:
+				available += session.inventory.get_available(site.input_inventory_id, item)
+		_labels[item].text = str(available)

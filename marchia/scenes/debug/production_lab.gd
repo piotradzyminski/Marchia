@@ -7,7 +7,7 @@ const Session := preload("res://scripts/core/game_session.gd")
 # Two pre-existing workplaces, separate from the playable construction scenario.
 func _ready() -> void:
 	var depot := session.world.warehouse_id
-	var source := session.production.create_source(&"tree", 3)
+	var source := session.production.create_source(&"tree", 6)
 	var mill := _workplace(&"sawmill", Vector2i(16, 16), &"saw_planks", 0)
 	var camp := _workplace(&"logging_camp", Vector2i(12, 5), &"fell_tree", source)
 	if not mill or not camp or session.inventory.consume(depot, &"plank", 20, &"export") != &"accepted" \

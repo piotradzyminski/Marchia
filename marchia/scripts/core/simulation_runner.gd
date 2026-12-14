@@ -114,6 +114,12 @@ func submit_production(id: int, paused: bool, priority: int) -> StringName:
 	return submit(command)
 
 
+func submit_upgrade(id: int) -> StringName:
+	var command := Order.new(State.PLAYER_ID, &"upgrade", [], Vector2.ZERO)
+	command.assignment = id
+	return submit(command)
+
+
 func submit_cancel_building(id: int) -> StringName:
 	var command := Order.new(State.PLAYER_ID, &"cancel_building", [], Vector2.ZERO)
 	command.assignment = id
@@ -159,9 +165,11 @@ func _validate(command: Order) -> StringName:
 				or command.site_priority < -1 or command.site_priority > 2 or command.stock_target < 0:
 			return &"invalid_command"
 		return &"accepted" if jobs.production.recipe_for(command.assignment) != null else &"invalid_target"
-	if command != null and command.type == &"cancel_building":
+	if command != null and command.type in [&"cancel_building", &"upgrade"]:
 		if buildings == null or jobs == null or command.issuer_id != State.PLAYER_ID or not command.entity_ids.is_empty():
 			return &"invalid_target"
+		if command.type == &"upgrade":
+			return &"accepted" if buildings.can_upgrade(command.assignment) else &"invalid_target"
 		return &"accepted" if buildings.can_cancel(command.assignment) else &"invalid_target"
 	if command != null and command.type == &"plan" and buildings != null:
 		if command.issuer_id != State.PLAYER_ID or not command.entity_ids.is_empty() or command.queue_mode != &"replace":
@@ -174,6 +182,24 @@ func _validate(command: Order) -> StringName:
 			return &"invalid_assignment"
 		if command.request_check and (not OS.has_feature("editor") or command.assignment == 0):
 			return &"invalid_assignment"
+		if command.profession_id in [&"farmer", &"miller"] and command.assignment:
+			var staff: Dictionary = _world.assigned_workers.get(command.assignment, {}).duplicate()
+			for pending in _world.pending_commands:
+				if pending.type == &"assign_job":
+					for id in pending.entity_ids:
+						staff.erase(id)
+						if pending.assignment == command.assignment:
+							staff[id] = pending.profession_id
+			for id in command.entity_ids:
+				staff[id] = command.profession_id
+			var field: State.BuildingState = _world.buildings.get(command.assignment)
+			if field != null:
+				var definition: Buildings.Definition = Buildings.DEFINITIONS[field.def_id]
+				var slots := definition.farmer_slots
+				if command.profession_id == &"miller":
+					slots = definition.upgraded_miller_slots if field.level == 2 else definition.miller_slots
+				if slots and staff.values().count(command.profession_id) > slots:
+					return &"occupied"
 		var check := jobs.validate_assignment(command.profession_id, command.assignment)
 		if check != &"accepted":
 			return check
@@ -246,6 +272,14 @@ func step() -> void:
 		if command.type == &"set_production":
 			if result == &"accepted":
 				jobs.configure_production(_world.buildings[command.assignment], command.production_paused, command.site_priority)
+			results.append(result)
+			continue
+		if command.type == &"upgrade":
+			if result == &"accepted":
+				if buildings.start_upgrade(command.assignment):
+					jobs.close_site(command.assignment, true)
+				else:
+					result = &"invalid_target"
 			results.append(result)
 			continue
 		if command.type == &"cancel_building":

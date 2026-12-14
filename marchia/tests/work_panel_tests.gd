@@ -12,6 +12,26 @@ static func _click_cell(panel: WorkPanel, cell: Vector2i) -> void:
 	Gestures._gesture(panel.get_viewport(), at, at)
 
 
+static func choose(panel: WorkPanel, role: StringName) -> void:
+	Buttons._click(panel.find_child("ProfessionPicker", true, false))
+	await panel.get_tree().process_frame
+	await panel.get_tree().process_frame
+	Buttons._click(panel._buttons[role])
+	await panel.get_tree().process_frame
+	await panel.get_tree().process_frame
+
+
+static func right_click(panel: WorkPanel, cell: Vector2i) -> void:
+	var p := panel.session.navigation.cell_to_world(cell)
+	var event := InputEventMouseButton.new()
+	event.position = panel.selection.rig.camera.unproject_position(Vector3(p.x, 0.06, p.y))
+	event.button_index = MOUSE_BUTTON_RIGHT
+	event.pressed = true
+	panel.get_viewport().push_input(event, true)
+	event.pressed = false
+	panel.get_viewport().push_input(event, true)
+
+
 static func _select(panel: WorkPanel, id: int) -> void:
 	var p := Gestures._feet(panel.selection, id) + Vector2.UP * 6
 	Gestures._gesture(panel.get_viewport(), p, p)
@@ -41,29 +61,30 @@ static func mouse_build(scene: Node) -> String:
 	await _select(panel, 1)
 	if not panel.visible or panel.selection.selected_ids() != [1]:
 		return "Missing resident panel."
-	Buttons._click(panel._buttons[&"woodcutter"])
-	_click_cell(panel, site.cell)
-	if not s.world.pending_commands.is_empty() or panel.selection.selected_ids() != [1] or panel._error.is_empty():
+	await choose(panel, &"woodcutter")
+	right_click(panel, site.cell)
+	if s.world.pending_commands.size() != 1 or panel.selection.selected_ids() != [1] or panel._error.is_empty():
 		return "Invalid workplace changed assignment or selection."
+	s.runner.step()
 	s.runner.set_speed(0)
-	Buttons._click(panel._buttons[&"builder"])
-	_click_cell(panel, site.cell)
-	if s.world.pending_commands.size() != 1 or s.world.character(1).assignment:
+	await choose(panel, &"builder")
+	right_click(panel, site.cell)
+	if s.world.pending_commands.size() != 2 or s.world.character(1).assignment:
 		return "Mouse assignment bypassed pause."
 	s.runner.set_speed(1)
 	Jobs._advance(s, 1500)
 	if site.stage != &"operational" or site.recipe_id != &"fell_tree":
 		return "Builder did not complete and open the logging camp."
-	Buttons._click(panel._buttons[&"woodcutter"])
-	_click_cell(panel, site.cell)
+	await choose(panel, &"woodcutter")
+	right_click(panel, site.cell)
 	Jobs._advance(s, 700)
-	if s.runner.jobs.validate_assignment(&"carrier", site.id) != &"invalid_target":
-		return "An output-only camp must use warehouse collection."
-	if s.inventory.get_available(site.output_inventory_id, &"wood") != 2:
+	if s.runner.jobs.validate_assignment(&"carrier", site.id) != &"accepted":
+		return "Camp rejected its own carrier."
+	if s.inventory.get_available(site.output_inventory_id, &"wood") != 4:
 		return "Woodcutter did not harvest."
 	await _select(panel, 2)
-	Buttons._click(panel._buttons[&"carrier"])
-	_click_cell(panel, s.world.warehouse_access)
+	await choose(panel, &"carrier")
+	right_click(panel, site.cell)
 	Jobs._advance(s, 850)
 	if s.inventory.get_available(s.world.warehouse_id, &"wood") < 2:
 		return "Carrier did not collect from the logging camp."
@@ -82,23 +103,30 @@ static func mouse_sawmill(scene: Node) -> String:
 	await _select(panel, 1)
 	if not panel.visible:
 		return "No selected worker in sawmill test."
-	Buttons._click(panel._buttons[&"woodcutter"])
-	if panel._choice != &"woodcutter":
+	await choose(panel, &"woodcutter")
+	s.runner.step()
+	if s.world.character(1).profession_id != &"woodcutter":
 		return "Button miss %s %s" % [panel.get_global_rect(), panel._buttons[&"woodcutter"].get_global_rect()]
 	# The expanded HUD can cover this fixture at the default window aspect.
 	# Clicking its background must never issue an assignment.
 	var edge := panel.global_position + Vector2(6, 6)
 	Gestures._gesture(panel.get_viewport(), edge, edge)
-	if not s.world.pending_commands.is_empty() or panel._choice != &"woodcutter" or panel.selection.selected_ids() != [1]:
+	if not s.world.pending_commands.is_empty() or s.world.character(1).profession_id != &"woodcutter" or panel.selection.selected_ids() != [1]:
 		return "Management panel leaked a click."
 	var point := s.navigation.cell_to_world(site.cell)
 	panel.selection.rig.center_on(Vector3(point.x, 0, point.y))
-	_click_cell(panel, site.cell)
+	right_click(panel, site.cell)
 	Jobs._advance(s, 1000)
 	if s.world.character(1).profession_id != &"woodcutter" or s.inventory.get_available(site.output_inventory_id, &"plank") != 4:
 		return "Sawmill %s %s %s %s %s %s" % [panel._buttons[&"woodcutter"].get_global_rect(), panel.selection.selected_ids(), panel._choice, panel._error, s.world.character(1).profession_id, s.world.character(1).idle_reason]
+	right_click(panel, site.cell)
+	s.runner.step()
+	if s.world.character(1).assignment != site.id:
+		return "Right click replaced existing workplace."
+	await scene.get_tree().process_frame
+	await scene.get_tree().process_frame
 	Buttons._click(panel.find_child("Unassign", true, false))
 	s.runner.step()
-	if s.world.character(1).assignment or s.world.assigned_workers.has(site.id):
+	if s.world.character(1).profession_id != &"woodcutter" or s.world.character(1).assignment or s.world.assigned_workers.has(site.id):
 		return "Mouse unassignment left a stale member."
 	return ""

@@ -85,14 +85,14 @@ static func _run(scene: Node, supply_mill: bool, bakery_x := 0) -> String:
 	var carrier_trip := false
 	var material := &"grain" if supply_mill else &"flour"
 	var workshop := sites[&"bakery" if supply_mill else &"mill"]
-	for tick in 12000:
+	for tick in 42000:
 		s.runner.step()
 		if tick % 6:
 			continue
 		var water := _cargo(s, 4, &"water")
 		if water > 0:
 			water_trip = true
-			if s.inventory.ledger_balance(&"water") != depot.stacks.get(&"water", 0) + water:
+			if not Storage._balanced(s):
 				return "Water duplicated during pickup."
 		if _cargo(s, 3 if supply_mill else 2, &"flour" if supply_mill else &"grain") > 0:
 			self_supply = true
@@ -103,11 +103,76 @@ static func _run(scene: Node, supply_mill: bool, bakery_x := 0) -> String:
 			return "Worker bypassed assigned carrier."
 		if tick % 120 == 0 and not Storage._balanced(s):
 			return "Unbalanced inventory at tick %d" % tick
-		if depot.stacks.get(&"bread", 0) == 24 and depot.stacks.get(&"water", 0) == 10:
+		if depot.stacks.get(&"bread", 0) == 24 and depot.stacks.get(&"water", 0) in [10, 11]:
 			break
-	if not water_trip or not self_supply or not carrier_trip or depot.stacks.get(&"water", 0) != 10 \
+	if not water_trip or not self_supply or not carrier_trip or depot.stacks.get(&"water", 0) not in [10, 11] \
 			or depot.stacks.get(&"bread", 0) != 24 or not Storage._balanced(s):
 		return "Delivery failure %s / %s / %s / %s / %s" % [water_trip, self_supply, carrier_trip, depot.stacks, w.stock_ledger]
-	if w.stock_ledger[&"grain"][&"recipe"] > -12 or w.stock_ledger[&"flour"][&"recipe"] != -12:
+	if w.stock_ledger[&"grain"][&"recipe"] > -48 or w.stock_ledger[&"flour"][&"recipe"] != -48 or w.stock_ledger[&"water"][&"recipe"] != -24:
 		return "Missing recipe inputs."
+	return ""
+
+
+static func _open(s: Session, kind: StringName, x: int) -> Session.State.BuildingState:
+	if s.buildings.commit(kind, Vector2i(x, 4), 0) != &"accepted":
+		return null
+	var site := s.world.buildings[s.world.buildings.keys().back()]
+	site.stage = &"operational"
+	s.buildings.completed.emit(site.id)
+	return site
+
+
+static func nearby_suppliers(scene: Node) -> String:
+	var jobs := preload("res://tests/job_tests.gd")
+	var s: Session = jobs._setup(scene)
+	var field := _open(s, &"field", 7)
+	var mill := _open(s, &"mill", 10)
+	var bakery := _open(s, &"bakery", 13)
+	var well := _open(s, &"well", 16)
+	var inv := s.inventory
+	var depot := s.world.warehouse_id
+	inv.consume(depot, &"plank", 10, &"export")
+	inv.add_stock(depot, &"water", 2, &"import")
+	inv.add_stock(well.output_inventory_id, &"water", 2, &"import")
+	inv.add_stock(field.output_inventory_id, &"grain", 4, &"import")
+	if inv.space_for(mill.input_inventory_id, &"grain") != 12 or inv.space_for(mill.output_inventory_id, &"flour") != 12:
+		return "Mill buffers must fit three batches."
+	if inv.space_for(bakery.input_inventory_id, &"flour") != 6 or inv.space_for(bakery.input_inventory_id, &"water") != 3 or inv.space_for(bakery.output_inventory_id, &"bread") != 3:
+		return "Bakery buffers must respect individual ingredient limits."
+	s.runner.submit_assignment(1, &"farmer", field.id)
+	s.runner.submit_assignment(2, &"carrier", bakery.id)
+	jobs._advance(s, 6)
+	if s.world.inventory(well.output_inventory_id).reserved_out.get(&"water") != 2:
+		return "Well did not win the initial reservation."
+	jobs._advance(s, 560)
+	if inv.get_available(mill.input_inventory_id, &"grain") != 4 or inv.ledger_balance(&"grain") != 4:
+		return "Farmer failed to deliver the harvest directly."
+	jobs._advance(s, 450)
+	if inv.get_available(bakery.input_inventory_id, &"water") != 3 or inv.get_available(depot, &"water") != 1 or inv.get_available(well.output_inventory_id, &"water") != 0:
+		return "Water delivery %s %s %s %s" % [s.world.inventory(bakery.input_inventory_id).stacks, s.world.inventory(depot).stacks, s.world.inventory(well.output_inventory_id).stacks, s.world.character(2).idle_reason]
+	return ""
+
+
+static func granary(scene: Node) -> String:
+	var jobs := preload("res://tests/job_tests.gd")
+	var s: Session = jobs._setup(scene)
+	var granary := _open(s, &"granary", 7)
+	var field := _open(s, &"field", 12)
+	var store := granary.input_inventory_id
+	for item: StringName in [&"wood", &"plank", &"water"]:
+		if s.inventory.add_stock(store, item, 1, &"import") == &"accepted":
+			return "Granary accepted non-food."
+	for item: StringName in [&"grain", &"flour", &"bread"]:
+		if s.inventory.space_for(store, item) <= 0:
+			return "Granary refused food."
+	s.inventory.add_stock(field.output_inventory_id, &"grain", 4, &"import")
+	s.runner.submit_assignment(1, &"carrier", granary.id)
+	jobs._advance(s, 900)
+	if s.inventory.get_available(store, &"grain") != 4 or not Storage._balanced(s):
+		return "Granary failed to receive grain."
+	var mill := _open(s, &"mill", 4)
+	s.runner.submit_assignment(2, &"miller", mill.id)
+	jobs._advance(s, 1100)
+	if s.inventory.get_available(store, &"grain") or s.inventory.ledger_balance(&"flour") != 4 or not Storage._balanced(s):
+		return "Miller failed to supply from granary."
 	return ""

@@ -97,6 +97,10 @@ func _unhandled_input(event: InputEvent) -> void:
 	var kind: StringName
 	var mode := &"replace"
 	if event is InputEventMouseButton and event.pressed and event.button_index == MOUSE_BUTTON_RIGHT:
+		var panel := get_node_or_null("../../WorkPanel")
+		if panel != null and panel.assign_by_right_click(event.position):
+			get_viewport().set_input_as_handled()
+			return
 		kind = &"move"
 		if event.shift_pressed:
 			mode = &"append"

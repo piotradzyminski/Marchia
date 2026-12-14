@@ -172,6 +172,16 @@ func create_storage(capacity: int, categories: Array[StringName] = [], owner_id:
 	return store.id
 
 
+func expand_storage(id: int, capacity: int) -> void:
+	var store := _world.inventory(id)
+	if store == null or capacity <= store.capacity:
+		return
+	for item: Item in _items.values():
+		if item.category == &"material":
+			store.item_limits[item.id] = floori(float(item.stack_limit) * capacity / store.capacity)
+	store.capacity = capacity
+
+
 func _adjust(counts: Dictionary[StringName, int], item_id: StringName, delta: int) -> void:
 	var total: int = counts.get(item_id, 0) + delta
 	if total == 0:
@@ -193,10 +203,12 @@ func ledger_balance(item_id: StringName) -> int:
 
 
 func _space(store: State.InventoryState, item: Item, quantity: int, extra_load: int = 0) -> StringName:
+	if not store.allowed_goods.is_empty() and not store.allowed_goods.has(item.id):
+		return &"category_denied"
 	if not store.allowed_categories.is_empty() and not store.allowed_categories.has(item.category):
 		return &"category_denied"
 	var occupied: int = store.stacks.get(item.id, 0) + store.reserved_in.get(item.id, 0)
-	if quantity > item.stack_limit - occupied:
+	if quantity > int(store.item_limits.get(item.id, item.stack_limit)) - occupied:
 		return &"stack_full"
 	var free := store.capacity - store.used_capacity - store.reserved_in_capacity - extra_load
 	if free < 0:
@@ -279,7 +291,8 @@ func _stage(bundle: State.ReservationBundle, job_id: int, lines: Array[Entry], i
 			return &"unknown_item"
 		var amounts: Dictionary = grouped.get_or_add(line.inventory_id, {})
 		var previous: int = amounts.get(item.id, 0)
-		if line.amount <= 0 or line.amount > item.stack_limit - previous:
+		var limit: int = _world.inventory(line.inventory_id).item_limits.get(item.id, item.stack_limit)
+		if line.amount <= 0 or line.amount > limit - previous:
 			return &"invalid_quantity"
 		amounts[item.id] = previous + line.amount
 	for store_id in grouped:
@@ -344,6 +357,24 @@ func commit_recipe(cycle_id: int, site: State.BuildingState, inputs: Dictionary[
 
 
 # The site owns this bundle across worker changes. Validate every line before committing.
+func extend_construction(site_id: int, store_id: int, lines: Array[Entry]) -> bool:
+	var bundle: State.ReservationBundle = _world.reservations.get(site_id)
+	var store := _world.inventory(store_id)
+	if store == null or store.owner_id != site_id or bundle == null or lines.size() != bundle.entries.size():
+		return false
+	for i in lines.size():
+		var entry := bundle.entries[i]
+		var extra := lines[i].amount - entry.amount
+		if entry.inbound or entry.inventory_id != store_id or entry.item_id != lines[i].item_id \
+				or extra < 0 or extra > get_available(store_id, entry.item_id):
+			return false
+	for i in lines.size():
+		var entry := bundle.entries[i]
+		_adjust(store.reserved_out, entry.item_id, lines[i].amount - entry.amount)
+		entry.amount = lines[i].amount
+	return true
+
+
 func finish_construction(site_id: int, store_id: int, cost: Dictionary[StringName, int]) -> bool:
 	var bundle: State.ReservationBundle = _world.reservations.get(site_id)
 	var store := _world.inventory(store_id)
@@ -443,7 +474,7 @@ func space_for(id: int, item_id: StringName) -> int:
 	var free := store.capacity - store.used_capacity - store.reserved_in_capacity
 	var occupied: int = store.stacks.get(item_id, 0) + store.reserved_in.get(item_id, 0)
 	@warning_ignore("integer_division")
-	return mini(item.stack_limit - occupied, free / item.weight_units)
+	return mini(int(store.item_limits.get(item.id, item.stack_limit)) - occupied, free / item.weight_units)
 
 
 # Keep the outgoing lock on the backpack, but release the abandoned destination.

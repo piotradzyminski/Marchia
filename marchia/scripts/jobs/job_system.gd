@@ -32,6 +32,7 @@ var _nav: Nav
 var _movement: Motion
 var _inventory: Inventory
 var _pending: Dictionary[StringName, Array] = {}
+var _helpers: Dictionary[int, Dictionary] = {}
 var _by_station: Dictionary[Vector2i, int] = {}
 var _active: Dictionary[int, State.JobState] = {}
 var _delayed: Dictionary[int, State.JobState] = {}
@@ -53,18 +54,18 @@ func _init(world: State, nav: Nav, movement: Motion, inventory: Inventory) -> vo
 
 func _station(kind: StringName, destination: int) -> Vector2i:
 	if kind == &"produce" and production != null and production.recipe_for(destination) != null:
-		return _world.buildings[destination].entrances[0]
+		return _world.buildings[destination].access_cell()
 	if kind == &"delivery":
 		return logistics.station(destination)
 	if kind == &"depot_check" and destination == _world.warehouse_id and _world.inventory(destination) != null:
 		return _world.warehouse_access
 	var site: State.BuildingState = _world.buildings.get(destination)
 	if kind == &"construct" and site != null and site.owner_id == State.PLAYER_ID \
-			and site.stage in [&"waiting_materials", &"constructing"] and not site.entrances.is_empty():
-		return site.entrances[0]
+			and site.stage in [&"waiting_materials", &"constructing"] and (site.def_id == &"field" or not site.entrances.is_empty()):
+		return site.access_cell()
 	if kind == &"site_check" and site != null and site.owner_id == State.PLAYER_ID \
-			and site.stage == &"waiting_materials" and not site.entrances.is_empty():
-		return site.entrances[0]
+			and site.stage == &"waiting_materials" and (site.def_id == &"field" or not site.entrances.is_empty()):
+		return site.access_cell()
 	return Vector2i(-1, -1)
 
 
@@ -85,7 +86,7 @@ func validate_assignment(profession: StringName, destination: int) -> StringName
 			if profession != &"carrier":
 				continue
 			var site: State.BuildingState = _world.buildings.get(destination)
-			if site != null and site.stage == &"operational" and site.input_targets.is_empty():
+			if site != null and site.owner_id != State.PLAYER_ID:
 				continue
 		if _nav.contains_cell(_station(kind, destination)):
 			return &"accepted"
@@ -152,11 +153,11 @@ func at_station(kind: StringName, destination: int) -> State.JobState:
 
 func post(kind: StringName, destination: int, duration_ticks: int, priority: int = 0, item: StringName = &"") -> int:
 	var cell := _station(kind, destination)
-	if not _nav.contains_cell(cell) or duration_ticks <= 0 or _by_station.has(cell):
+	if not _nav.contains_cell(cell) or duration_ticks <= 0 or (_by_station.has(cell) and kind != &"delivery"):
 		return 0
 	if kind == &"construct" and _world.buildings[destination].stage != &"constructing":
 		return 0
-	if kind == &"delivery" and destination != _world.warehouse_id and not logistics.is_well(destination) \
+	if kind == &"delivery" and destination != _world.warehouse_id and _world.buildings[destination].stage != &"operational" \
 			and logistics.shortage(_world.buildings.get(destination), item) == 0:
 		return 0
 	var job := State.JobState.new()
@@ -248,7 +249,23 @@ func _pick(unit: State.CharacterState, definition: Profession) -> State.JobState
 
 
 func _sync_site_jobs(unit: State.CharacterState) -> void:
-	if _by_station.has(logistics.station(unit.assignment)):
+	var occupied: State.JobState = _world.jobs.get(_by_station.get(logistics.station(unit.assignment), 0))
+	if occupied != null and occupied.worker_id and occupied.destination_id == unit.assignment:
+		if (occupied.kind == &"construct" and unit.profession_id == &"builder") or (occupied.kind == &"produce" and unit.profession_id in [&"farmer", &"miller"]):
+			var helper := State.JobState.new()
+			helper.id = _world._allocate_id()
+			if not helper.id:
+				return
+			helper.kind = &"assist"
+			helper.assisted_job = occupied.id
+			helper.owner_id = unit.owner_id
+			helper.station = occupied.station
+			helper.destination_id = unit.assignment
+			_world.jobs[helper.id] = helper
+			_helpers.get_or_add(occupied.id, {})[helper.id] = helper
+			_start_leg(helper, unit, &"moving")
+			return
+	if occupied != null and occupied.kind != &"construct" and unit.profession_id != &"carrier":
 		return
 	var site: State.BuildingState = _world.buildings.get(unit.assignment)
 	var drawing := unit.profession_id == &"carrier" and logistics.is_well(unit.assignment)
@@ -257,19 +274,23 @@ func _sync_site_jobs(unit: State.CharacterState) -> void:
 		if recipe == null or not recipe.accepts(unit.profession_id):
 			unit.idle_reason = &"invalid_target"
 			return
+		if unit.profession_id == &"farmer" and logistics.can_serve(unit, site.id) and not _world.inventory(site.output_inventory_id).stacks.is_empty():
+			if unit.inventory_id == 0:
+				_inventory.initialize_backpack(unit.id, State.RESIDENT.backpack_capacity, {})
+			var harvest := logistics.offer_for(unit)
+			if harvest != null and harvest.buffer_id != _world.warehouse_id and _deliveries.get(site.id, {}).is_empty():
+				post(&"delivery", site.id, 1, harvest.priority, harvest.item_id)
+				return
 		var status := production.readiness(site, recipe)
 		if status == &"accepted":
 			post(&"produce", site.id, production.duration(recipe), site.priority)
 			return
 		unit.idle_reason = status
-		if status != &"no_input" and not drawing:
+		if status != &"no_input" and not drawing and unit.profession_id != &"farmer" and not logistics.needs_collection(site):
 			return
 	if unit.profession_id == &"builder" and buildings != null and site != null:
-		if _by_station.has(_station(&"construct", site.id)):
-			return
-		if buildings.begin_work(site):
-			var definition: Buildings.Definition = Buildings.DEFINITIONS[site.def_id]
-			var id := post(&"construct", site.id, definition.work_ticks)
+		if not _by_station.has(_station(&"construct", site.id)) and buildings.begin_work(site):
+			var id := post(&"construct", site.id, buildings.work_limit(site))
 			if id:
 				_world.jobs[id].progress = site.work_done
 			return
@@ -288,6 +309,7 @@ func _sync_site_jobs(unit: State.CharacterState) -> void:
 func plan() -> void:
 	if _world.tick % PLAN_INTERVAL != 0:
 		return
+	var newest := -1
 	for job in _delayed.values():
 		if _station(job.kind, job.destination_id) != job.station:
 			cancel(job.id, &"invalid_target")
@@ -302,7 +324,17 @@ func plan() -> void:
 			continue
 		_delayed.erase(job.id)
 		_enqueue(job)
+	# Let carriers reserve blocked output before producers consider hauling it.
+	var order: Array[int] = []
+	var fallback: Array[int] = []
 	for id in _world.character_ids():
+		var worker := _world.character(id)
+		if worker.profession_id != &"carrier" and worker.assignment and logistics.needs_collection(_world.buildings.get(worker.assignment)):
+			fallback.append(id)
+		else:
+			order.append(id)
+	order.append_array(fallback)
+	for id in order:
 		var unit := _world.character(id)
 		if not unit.alive and unit.assignment != 0:
 			_detach(unit)
@@ -317,11 +349,21 @@ func plan() -> void:
 			_resume_return(unit)
 			continue
 		unit.idle_reason = &"no_job"
+		if unit.profession_id == &"builder" and not unit.assignment and buildings != null and _pick(unit, PROFESSIONS[unit.profession_id]) == null:
+			if newest == -1:
+				newest = 0
+				for site in _world.buildings.values():
+					if buildings.can_cancel(site.id) and (not newest or site.input_inventory_id > _world.buildings[newest].input_inventory_id):
+						newest = site.id
+			if newest:
+				assign(unit, &"builder", newest)
 		if unit.profession_id == &"carrier" or unit.assignment != 0:
 			if unit.assignment == 0:
 				unit.idle_reason = &"no_assignment"
 				continue
 			_sync_site_jobs(unit)
+			if unit.active_job_id:
+				continue
 		var job := _pick(unit, PROFESSIONS[unit.profession_id])
 		if job == null:
 			continue
@@ -347,6 +389,8 @@ func plan() -> void:
 func _goal(job: State.JobState) -> Vector2:
 	if job.phase == &"to_source":
 		return _nav.cell_to_world(job.pickup_cell)
+	if job.work_cell != Vector2i(-1, -1) and job.phase != &"returning":
+		return _nav.cell_to_world(job.work_cell)
 	var depot := job.phase == &"returning" or (job.kind == &"delivery" and job.buffer_id == _world.warehouse_id)
 	return _nav.cell_to_world(_world.warehouse_access if depot else job.station)
 
@@ -358,6 +402,36 @@ func _start_leg(job: State.JobState, unit: State.CharacterState, phase: StringNa
 	job.last_progress_tick = _world.tick
 	job.failure_reason = &""
 	job.phase = phase
+	job.work_cell = Vector2i(-1, -1)
+	var target := job.supply_site if job.supply_site else job.destination_id
+	var site: State.BuildingState = _world.buildings.get(target)
+	if site != null and site.def_id == &"field" and phase == &"moving":
+		var best := INF
+		for tile in site.cells:
+			var cost := unit.position_xz.distance_squared_to(_nav.cell_to_world(tile))
+			for other in _active.values():
+				if other.work_cell == tile:
+					cost += 10000.0
+			if cost < best:
+				best = cost
+				job.work_cell = tile
+	elif (job.kind in [&"construct", &"assist"] or phase == &"to_destination") and buildings != null and buildings.can_cancel(target):
+		var best := INF
+		for tile in site.cells:
+			for side: Vector2i in [Vector2i.LEFT, Vector2i.RIGHT, Vector2i.UP, Vector2i.DOWN]:
+				var cell := tile + side
+				var point := _nav.cell_to_world(cell)
+				var cost := point.distance_squared_to(unit.position_xz)
+				for other in _active.values():
+					if other.work_cell == cell:
+						cost += 10000.0
+				if cost < best and _nav.is_walkable(point, Motion.RADIUS):
+					best = cost
+					job.work_cell = cell
+	if phase == &"to_destination" and job.work_cell == Vector2i(-1, -1) and job.buffer_id != _world.warehouse_id:
+		var receiver := _world.inventory(job.buffer_id)
+		if receiver != null and _world.buildings.has(receiver.owner_id):
+			job.work_cell = _world.buildings[receiver.owner_id].access_cell()
 	unit.active_job_id = job.id
 	unit.idle_reason = &""
 	_active[job.id] = job
@@ -390,6 +464,8 @@ func work() -> void:
 		if carrier == null or not carrier.alive or carrier.owner_id != job.owner_id:
 			_release(job, &"worker_lost", false, &"cancelled")
 	for job in _active.values():
+		if not _active.has(job.id):
+			continue
 		var unit := _world.character(job.worker_id)
 		if unit == null or not unit.alive or unit.owner_id != job.owner_id:
 			_release(job, &"worker_lost")
@@ -399,7 +475,11 @@ func work() -> void:
 		if job.kind == &"produce" and not production.valid(job, unit):
 			cancel(job.id, &"invalid_target")
 			continue
-		if job.kind == &"delivery" and job.phase != &"returning":
+		if job.kind == &"assist":
+			if not _active.has(job.assisted_job):
+				cancel(job.id)
+				continue
+		elif job.kind == &"delivery" and job.phase != &"returning":
 			if not logistics.valid_target(job) or (not job.loaded and not logistics.can_serve(unit, job.destination_id)):
 				cancel(job.id, &"invalid_target")
 				continue
@@ -407,7 +487,7 @@ func work() -> void:
 			cancel(job.id, &"invalid_target")
 			continue
 		if job.phase != &"working":
-			if job.kind in [&"delivery", &"construct", &"produce"] and not unit.order_queue.is_empty() \
+			if job.kind in [&"delivery", &"construct", &"produce", &"assist"] and not unit.order_queue.is_empty() \
 					and unit.order_queue[0].job_id == job.id and _movement.shared_access(unit, _goal(job)):
 				job.access_point = unit.position_xz
 				_movement.cancel(unit.id)
@@ -433,7 +513,16 @@ func work() -> void:
 			continue
 		if job.kind == &"produce" and _world.buildings[job.destination_id].production_paused:
 			continue
-		var elapsed := mini(job.duration_ticks - job.progress, _world.tick - job.last_progress_tick)
+		if job.kind == &"assist":
+			continue
+		var effort: int = _world.tick - job.last_progress_tick
+		if job.kind in [&"construct", &"produce"]:
+			for helper in _helpers.get(job.id, {}).values():
+				if helper.phase == &"working":
+					var worker := _world.character(helper.worker_id)
+					if worker != null and worker.alive and _at_station(helper, worker):
+						effort += _world.tick - maxi(job.last_progress_tick, helper.last_progress_tick)
+		var elapsed := mini(job.duration_ticks - job.progress, effort)
 		if job.kind == &"construct" and not buildings.advance_work(job.destination_id, elapsed):
 			cancel(job.id, &"invalid_materials")
 			continue
@@ -444,7 +533,7 @@ func work() -> void:
 				cancel(job.id, &"invalid_recipe")
 				continue
 			_release(job, &"", false, &"complete")
-			if job.kind == &"construct":
+			if job.kind == &"construct" and _world.buildings[job.destination_id].stage == &"operational":
 				close_site(job.destination_id)
 			elif job.requested_by == unit.id:
 				_detach(unit)
@@ -471,7 +560,9 @@ func _transfer(job: State.JobState, unit: State.CharacterState) -> void:
 		_release(job, &"returned", false, &"cancelled")
 	else:
 		_release(job, &"", false, &"complete")
-		logistics.delivered.emit(job.id, job.destination_id, job.item_id, job.amount)
+		var receiver := _world.inventory(job.buffer_id)
+		var destination := job.buffer_id if job.buffer_id == _world.warehouse_id else receiver.owner_id
+		logistics.delivered.emit(job.id, destination, job.item_id, job.amount)
 
 
 func _at_station(job: State.JobState, unit: State.CharacterState) -> bool:
@@ -482,18 +573,29 @@ func _at_station(job: State.JobState, unit: State.CharacterState) -> bool:
 	return unit.position_xz.distance_to(point) <= 0.001 and _nav.is_walkable(point, Motion.RADIUS)
 
 
-func close_site(destination: int) -> void:
+func close_site(destination: int, starting_upgrade := false) -> void:
 	var site := _world.buildings[destination]
-	var exclusive: State.JobState = _world.jobs.get(_by_station.get(site.entrances[0], 0))
+	var exclusive: State.JobState = _world.jobs.get(_by_station.get(site.access_cell(), 0))
 	if exclusive != null and exclusive.destination_id == destination:
 		cancel(exclusive.id, &"site_closed")
+	for trip in _active.values():
+		if starting_upgrade and trip.kind == &"delivery" and (trip.buffer_id == site.saved_input or trip.source_id in [site.saved_input, site.saved_output]):
+			cancel(trip.id, &"site_closed")
+		elif trip.supply_site == destination:
+			cancel(trip.id, &"site_closed")
 	for trip: State.JobState in _deliveries.get(destination, {}).values():
 		cancel(trip.id, &"site_closed")
 	for id: int in _world.assigned_workers.get(destination, {}).keys():
-		_detach(_world.character(id))
+		if site.original_staff.get(id) != _world.character(id).profession_id:
+			_detach(_world.character(id))
+	if not starting_upgrade:
+		site.original_staff.clear()
 
 
 func _detach(unit: State.CharacterState) -> void:
+	var workplace: State.BuildingState = _world.buildings.get(unit.assignment)
+	if workplace != null:
+		workplace.original_staff.erase(unit.id)
 	var members: Dictionary = _world.assigned_workers.get(unit.assignment, {})
 	members.erase(unit.id)
 	if members.is_empty():
@@ -529,6 +631,13 @@ func _release(job: State.JobState, reason: StringName, delay := false, terminal:
 			unit.order_queue.pop_front()
 			unit.movement_status = &"idle"
 	_active.erase(job.id)
+	if job.kind == &"assist":
+		_helpers[job.assisted_job].erase(job.id)
+		terminal = &"cancelled"
+	elif _helpers.has(job.id):
+		for helper in _helpers[job.id].values():
+			cancel(helper.id)
+		_helpers.erase(job.id)
 	_delayed.erase(job.id)
 	if job.kind == &"produce":
 		production.release(job)
@@ -570,7 +679,8 @@ func _release(job: State.JobState, reason: StringName, delay := false, terminal:
 			if trips.is_empty():
 				_deliveries.erase(job.destination_id)
 		else:
-			_by_station.erase(job.station)
+			if _by_station.get(job.station) == job.id:
+				_by_station.erase(job.station)
 	elif delay:
 		job.phase = &"blocked"
 		job.failed_attempts += 1

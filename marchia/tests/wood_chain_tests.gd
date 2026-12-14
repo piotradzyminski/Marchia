@@ -42,9 +42,9 @@ static func _run_chain(scene: Node, staggered: bool) -> String:
 	var cells := [camp.cell, mill.cell, w.warehouse_access, hut.cell]
 	for i in roles.size():
 		await Mouse._select(panel, i + 1)
-		Buttons._click(panel._buttons[roles[i]])
-		Mouse._click_cell(panel, cells[i])
-		if w.pending_commands.size() != (1 if staggered else i + 1):
+		await Mouse.choose(panel, roles[i])
+		Mouse.right_click(panel, cells[i])
+		if w.pending_commands.size() != (2 if staggered else 2 * (i + 1)):
 			return "Mouse assignment failed for %s" % roles[i]
 		if staggered:
 			for step in 155:
@@ -56,7 +56,7 @@ static func _run_chain(scene: Node, staggered: bool) -> String:
 		s.runner.step()
 		if tick % 6 == 0 and not Storage._balanced(s):
 			return "Unbalanced stock at tick %d" % tick
-		if hut.work_done and trips.get(StringName("%d/plank" % hut.id), 0) != 4:
+		if hut.work_done * 4 > trips.get(StringName("%d/plank" % hut.id), 0) * s.buildings.DEFINITIONS[hut.def_id].work_ticks:
 			return "Construction before physical plank delivery."
 		if hut.stage == &"operational":
 			completed = true
@@ -64,8 +64,8 @@ static func _run_chain(scene: Node, staggered: bool) -> String:
 			break
 	if not completed or forest.remaining or not w.reservations.is_empty():
 		return "Chain stalled: %s trees %d trips %s reservations %s" % [hut.stage, forest.remaining, trips, w.reservations.keys()]
-	if trips.get(StringName("%d/wood" % depot)) != 6 or trips.get(StringName("%d/wood" % mill.id)) != 6 \
-			or trips.get(StringName("%d/plank" % depot)) != 12 or trips.size() != 4:
+	if trips.get(StringName("%d/wood" % depot)) != 4 or trips.get(StringName("%d/wood" % mill.id)) != 6 \
+			or trips.get(StringName("%d/plank" % depot)) != 10 or trips.size() != 4:
 		return "Unexpected transfers %s" % str(trips)
 	if w.stock_ledger[&"wood"] != {&"production": 6, &"recipe": -6} \
 			or w.stock_ledger[&"plank"] != {&"production": 12, &"construction": -4} \

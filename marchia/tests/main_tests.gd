@@ -48,15 +48,15 @@ static func sandbox(scene: Node) -> String:
 	if w.buildings.size() != 1:
 		return "Queued building did not appear."
 	await Mouse._select(panel, 1)
-	Buttons._click(panel._buttons[&"builder"])
-	Mouse._click_cell(panel, Vector2i(6, 8))
+	await Mouse.choose(panel, &"builder")
+	Mouse.right_click(panel, Vector2i(6, 8))
 	for tick in 2400:
 		s.runner.step()
 	var camp: GameSession.State.BuildingState = w.buildings.values()[0]
 	if camp.stage != &"operational" or camp.resource_id != w.forest_id:
 		return "Sandbox construction or forest link failed."
-	Buttons._click(panel._buttons[&"woodcutter"])
-	Mouse._click_cell(panel, camp.cell)
+	await Mouse.choose(panel, &"woodcutter")
+	Mouse.right_click(panel, camp.cell)
 	for tick in 500:
 		s.runner.step()
 	await tree.process_frame

@@ -14,6 +14,7 @@ var active_id := 0
 var _selected: Array[int] = []
 var _groups: Dictionary[int, Array] = {}
 var _dragging := false
+var _double_click := false
 var _start: Vector2
 var _end: Vector2
 var _last_group := 0
@@ -50,6 +51,16 @@ func _eligible(id: int) -> bool:
 		return false
 	var view := session.world_view.unit_view(id)
 	return is_instance_valid(view) and view.is_visible_in_tree()
+
+
+func planned_job(id: int) -> Dictionary:
+	var unit := session.world.character(id)
+	var result := {"role": unit.profession_id, "place": unit.assignment}
+	for command in session.world.pending_commands:
+		if command.type == &"assign_job" and command.entity_ids.has(id):
+			result.role = command.profession_id
+			result.place = command.assignment
+	return result
 
 
 func selected_ids() -> Array[int]:
@@ -113,6 +124,7 @@ func _unhandled_input(event: InputEvent) -> void:
 		queue_redraw()
 	elif event is InputEventMouseButton and event.button_index == MOUSE_BUTTON_LEFT:
 		if event.pressed:
+			_double_click = event.double_click
 			_dragging = true
 			_start = event.position
 			_end = _start
@@ -156,6 +168,17 @@ func _select(toggle: bool) -> void:
 		if manager != null and manager.try_hire(hits[0]):
 			return
 	building_id = 0
+	if click and _double_click and not hits.is_empty():
+		active_id = hits[0]
+		var role: StringName = planned_job(active_id).role
+		_selected.clear()
+		for id in session.world.character_ids():
+			if not _eligible(id):
+				continue
+			var feet := session.world_view.unit_view(id).global_position
+			if camera.is_position_in_frustum(feet) and planned_job(id).role == role:
+				_selected.append(id)
+		return
 	if click and not toggle:
 		var panel := get_node_or_null("../WorkPanel")
 		if panel != null:

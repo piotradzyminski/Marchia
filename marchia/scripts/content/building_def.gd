@@ -10,7 +10,7 @@ extends Resource
 
 
 func is_valid() -> bool:
-	if work_ticks <= 0 or id.is_empty() or name_key.is_empty() or footprint_cells.is_empty() or entrances.is_empty():
+	if work_ticks <= 0 or id.is_empty() or name_key.is_empty() or footprint_cells.is_empty() or (entrances.is_empty() and id != &"field"):
 		return false
 	var seen: Dictionary[Vector2i, bool] = {}
 	for cell in footprint_cells:
@@ -28,3 +28,11 @@ func is_valid() -> bool:
 		if not adjacent:
 			return false
 	return not construction_cost.is_empty()
+
+@export var allowed_goods: Array[StringName] = []
+@export var storage_capacity := 0
+@export var upgrade_enabled := false
+@export var upgraded_capacity := 0
+@export var miller_slots := 0
+@export var upgraded_miller_slots := 0
+@export var farmer_slots := 0

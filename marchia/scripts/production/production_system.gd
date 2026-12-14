@@ -6,6 +6,7 @@ signal cycle_invalidated(job_id: int, reason: StringName)
 const State := preload("res://scripts/core/world_state.gd")
 const Inventory := preload("res://scripts/inventory/inventory_system.gd")
 const Recipe := preload("res://scripts/content/recipe_def.gd")
+const BUFFER_CYCLES := 3
 const RECIPES := {
 	&"saw_planks": preload("res://resources/recipes/saw_planks.tres"),
 	&"harvest_grain": preload("res://resources/recipes/harvest_grain.tres"),
@@ -54,13 +55,15 @@ func configure(id: int, recipe_id: StringName, source_id := 0) -> bool:
 	var store := _world.inventory(site.input_inventory_id)
 	var load_in := _inventory.material_capacity(recipe.inputs)
 	var load_out := _inventory.material_capacity(recipe.outputs)
-	if store == null or store.owner_id != id or store.capacity < load_in or load_out <= 0 \
+	if store == null or store.owner_id != id or load_out <= 0 \
 			or (not recipe.inputs.is_empty() and load_in <= 0):
 		return false
 	if not site.output_inventory_id:
-		site.output_inventory_id = _inventory.create_storage(load_out, [&"material"], id)
+		site.output_inventory_id = _inventory.create_storage(load_out * BUFFER_CYCLES, [&"material"], id)
 	var output := _world.inventory(site.output_inventory_id)
 	if output == null or output == store or output.owner_id != id or output.capacity < load_out:
+		return false
+	if store.used_capacity + store.reserved_in_capacity > load_in * BUFFER_CYCLES or output.used_capacity + output.reserved_in_capacity > load_out * BUFFER_CYCLES:
 		return false
 	if site.cycle_id:
 		if site.recipe_id == recipe_id and site.resource_id == source_id:
@@ -72,13 +75,20 @@ func configure(id: int, recipe_id: StringName, source_id := 0) -> bool:
 		site.stock_target = 0
 	site.recipe_id = recipe_id
 	site.resource_id = source_id
+	store.capacity = load_in * BUFFER_CYCLES
+	output.capacity = load_out * BUFFER_CYCLES
 	site.input_targets = recipe.inputs.duplicate()
+	for item in site.input_targets:
+		site.input_targets[item] *= BUFFER_CYCLES
+	store.item_limits = site.input_targets.duplicate()
+	store.allowed_goods.assign(recipe.inputs.keys())
+	output.allowed_goods.assign(recipe.outputs.keys())
 	return true
 
 
 func recipe_for(id: int) -> Recipe:
 	var site: State.BuildingState = _world.buildings.get(id)
-	if site == null or site.stage != &"operational" or site.owner_id != State.PLAYER_ID or site.entrances.is_empty():
+	if site == null or site.stage != &"operational" or site.owner_id != State.PLAYER_ID or (site.entrances.is_empty() and site.def_id != &"field"):
 		return null
 	var recipe: Recipe = RECIPES.get(site.recipe_id)
 	return recipe if recipe != null and recipe.building_tags.has(site.def_id) else null
@@ -95,6 +105,9 @@ func projected_stock(item: StringName) -> int:
 	if warehouse != null:
 		total += _inventory.get_available(warehouse.id, item) + warehouse.reserved_in.get(item, 0)
 	for site in _world.buildings.values():
+		if site.owner_id == State.PLAYER_ID and site.stage == &"operational" and site.def_id in [&"warehouse", &"granary"]:
+			var store := _world.inventory(site.input_inventory_id)
+			total += _inventory.get_available(store.id, item) + store.reserved_in.get(item, 0)
 		if site.owner_id != State.PLAYER_ID or site.stage != &"operational" or not site.output_inventory_id:
 			continue
 		var output := _world.inventory(site.output_inventory_id)

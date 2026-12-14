@@ -8,5 +8,5 @@ id = &"bake_bread"
 building_tags = Array[StringName]([&"bakery"])
 required_job = &"baker"
 duration_world_minutes = 10
-inputs = Dictionary[StringName, int]({&"flour": 2})
-outputs = Dictionary[StringName, int]({&"bread": 4})
+inputs = Dictionary[StringName, int]({&"flour": 2, &"water": 1})
+outputs = Dictionary[StringName, int]({&"bread": 1})

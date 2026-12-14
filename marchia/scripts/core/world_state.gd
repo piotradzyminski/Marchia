@@ -25,7 +25,15 @@ class BuildingState:
 	var rotation: int
 	var cells: Array[Vector2i] = []
 	var entrances: Array[Vector2i] = []
+
+	func access_cell() -> Vector2i:
+		return cells[0] if def_id == &"field" else entrances[0]
+
 	var stage: StringName = &"waiting_materials"
+	var level := 1
+	var saved_input := 0
+	var saved_output := 0
+	var original_staff: Dictionary = {}
 	var work_done := 0
 	var input_inventory_id: int
 	var output_inventory_id := 0
@@ -59,6 +67,8 @@ class InventoryState:
 	var id: int
 	var owner_id: int
 	var capacity: int
+	var allowed_goods: Array[StringName] = []
+	var item_limits: Dictionary[StringName, int] = {}
 	var allowed_categories: Array[StringName] = []
 	var used_capacity := 0
 	var reserved_in_capacity := 0
@@ -99,6 +109,9 @@ class JobState:
 	var kind: StringName
 	var owner_id: int
 	var destination_id: int
+	var assisted_job := 0
+	var supply_site := 0
+	var work_cell := Vector2i(-1, -1)
 	var station: Vector2i
 	var priority: int
 	var created_tick: int
@@ -196,6 +209,12 @@ func _create_inventory(capacity: int) -> InventoryState:
 	pack.capacity = capacity
 	_inventories[pack.id] = pack
 	return pack
+
+
+func discard_empty_buffer(id: int, owner: int) -> void:
+	var buffer := inventory(id)
+	if buffer != null and buffer.owner_id == owner and buffer.stacks.is_empty() and buffer.reserved_in.is_empty() and buffer.reserved_out.is_empty():
+		_inventories.erase(id)
 
 
 func inventory_ids() -> Array[int]:

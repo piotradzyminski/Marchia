@@ -71,6 +71,13 @@ func new_game() -> void:
 func _open_workplace(id: int) -> void:
 	var site := world.buildings[id]
 	match site.def_id:
+		&"warehouse", &"granary":
+			world.inventory(site.input_inventory_id).allowed_goods = Buildings.DEFINITIONS[site.def_id].allowed_goods.duplicate()
+			var definition: Buildings.Definition = Buildings.DEFINITIONS[site.def_id]
+			if site.level == 2:
+				inventory.expand_storage(site.input_inventory_id, definition.upgraded_capacity)
+			else:
+				world.inventory(site.input_inventory_id).capacity = definition.storage_capacity
 		&"field":
 			production.configure(id, &"harvest_grain")
 		&"mill":

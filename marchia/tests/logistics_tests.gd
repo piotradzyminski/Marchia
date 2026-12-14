@@ -62,7 +62,7 @@ static func physical_delivery(scene: Node) -> String:
 			if session.inventory.consume(pack.id, &"plank", 1, &"construction") != &"insufficient_stock":
 				return "Consumed in-transit cargo."
 		if received != buffer.stacks.get(&"plank", 0):
-			if worker.position_xz.distance_to(session.navigation.cell_to_world(site.entrances[0])) > 0.001:
+			if not site.cells.any(func(cell: Vector2i) -> bool: return worker.position_xz.distance_to(session.navigation.cell_to_world(cell)) <= 1.001):
 				return "Remote delivery."
 			received = buffer.stacks[&"plank"]
 	if received != 8 or previous != 12 or events.size() != 2 or events[0] == events[1]:

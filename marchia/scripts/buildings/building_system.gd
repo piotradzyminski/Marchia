@@ -16,6 +16,7 @@ const DEFINITIONS := {
 	&"well": preload("res://resources/buildings/well.tres"),
 	&"logging_camp": preload("res://resources/buildings/logging_camp.tres"),
 	&"hut": preload("res://resources/buildings/hut.tres"),
+	&"granary": preload("res://resources/buildings/granary.tres"),
 	&"warehouse": preload("res://resources/buildings/warehouse.tres"),
 }
 
@@ -88,31 +89,85 @@ func _validate(plan: Preview) -> StringName:
 		if not _nav.contains_cell(door) or not _nav.is_walkable(_nav.cell_to_world(door)):
 			return &"invalid_entrance"
 	for salvage in _world.salvage_sites.values():
-		if plan.cells.has(salvage.entrances[0]):
+		if plan.cells.has(salvage.access_cell()):
 			return &"invalid_entrance"
-		goals.append(salvage.entrances[0])
+		goals.append(salvage.access_cell())
 	for building in _world.buildings.values():
+		if building.def_id == &"field":
+			for tile in building.cells:
+				if plan.cells.has(tile):
+					return &"occupied"
+				goals.append(tile)
 		for door in building.entrances:
 			if plan.cells.has(door):
 				return &"invalid_entrance"
 			goals.append(door)
-	if not _nav.connected_after_block(_world.warehouse_access, goals, plan.cells):
+	var blocked: Array[Vector2i] = []
+	if plan.entrances.is_empty():
+		goals.append_array(plan.cells)
+	else:
+		blocked = plan.cells
+	if not _nav.connected_after_block(_world.warehouse_access, goals, blocked):
 		return &"disconnected"
 	return &"accepted"
 
 
+func can_upgrade(id: int) -> bool:
+	var site: State.BuildingState = _world.buildings.get(id)
+	return site != null and site.owner_id == State.PLAYER_ID and site.stage == &"operational" \
+		and site.level == 1 and DEFINITIONS[site.def_id].upgrade_enabled
+
+
+func start_upgrade(id: int) -> bool:
+	if not can_upgrade(id):
+		return false
+	var site := _world.buildings[id]
+	var definition: Definition = DEFINITIONS[site.def_id]
+	var buffer := _inventory.create_storage(_inventory.material_capacity(definition.construction_cost), [&"material"], id)
+	if not buffer:
+		return false
+	site.original_staff = _world.assigned_workers.get(id, {}).duplicate()
+	site.saved_input = site.input_inventory_id
+	site.saved_output = site.output_inventory_id
+	site.input_inventory_id = buffer
+	site.output_inventory_id = 0
+	site.stage = &"waiting_materials"
+	site.work_done = 0
+	return true
+
+
+func _restore(site: State.BuildingState) -> void:
+	_world.discard_empty_buffer(site.input_inventory_id, site.id)
+	site.input_inventory_id = site.saved_input
+	site.output_inventory_id = site.saved_output
+	site.saved_input = 0
+	site.saved_output = 0
+	site.stage = &"operational"
+	site.work_done = DEFINITIONS[site.def_id].work_ticks
+
+
+func work_limit(site: State.BuildingState) -> int:
+	var definition: Definition = DEFINITIONS[site.def_id]
+	var store := _world.inventory(site.input_inventory_id)
+	var limit := definition.work_ticks
+	for item in definition.construction_cost:
+		var count: int = store.stacks.get(item, 0)
+		limit = mini(limit, floori(float(definition.work_ticks) * count / definition.construction_cost[item]))
+	return limit
+
+
 func begin_work(site: State.BuildingState) -> bool:
-	if site.stage == &"constructing":
-		return _world.reservations.has(site.id)
-	if site.stage != &"waiting_materials":
+	if site.stage not in [&"waiting_materials", &"constructing"] or site.work_done >= work_limit(site):
+		return false
+	if site.stage == &"constructing" and not _world.reservations.has(site.id):
 		return false
 	var definition: Definition = DEFINITIONS[site.def_id]
 	var lines: Array[Inventory.Entry] = []
 	for item in definition.construction_cost:
-		var amount := definition.construction_cost[item]
-		if _inventory.get_available(site.input_inventory_id, item) < amount:
-			return false
+		var amount := mini(definition.construction_cost[item], _world.inventory(site.input_inventory_id).stacks.get(item, 0))
 		lines.append(Inventory.Entry.new(site.input_inventory_id, item, amount))
+	if _world.reservations.has(site.id):
+		return _inventory.extend_construction(site.id, site.input_inventory_id, lines)
 	if _inventory.reserve_bundle(site.id, lines, []) != &"accepted":
 		return false
 	site.stage = &"constructing"
@@ -124,13 +179,20 @@ func advance_work(id: int, ticks: int) -> bool:
 	if site == null or site.stage != &"constructing" or ticks <= 0:
 		return false
 	var definition: Definition = DEFINITIONS[site.def_id]
+	ticks = mini(ticks, work_limit(site) - site.work_done)
+	if ticks <= 0:
+		return false
 	if site.work_done + ticks < definition.work_ticks:
 		site.work_done += ticks
 		return true
 	if not _inventory.finish_construction(id, site.input_inventory_id, definition.construction_cost):
 		return false
 	site.work_done = definition.work_ticks
-	site.stage = &"operational"
+	if site.saved_input:
+		site.level = 2
+		_restore(site)
+	else:
+		site.stage = &"operational"
 	completed.emit(id)
 	return true
 
@@ -146,6 +208,22 @@ func cancel_plan(id: int) -> void:
 	var site := _world.buildings[id]
 	if _world.reservations.has(id):
 		_inventory.release_reservations(id)
+	if site.saved_input:
+		var store := _world.inventory(site.input_inventory_id)
+		if not store.stacks.is_empty():
+			var salvage := State.BuildingState.new()
+			salvage.id = _world._allocate_id()
+			salvage.owner_id = site.owner_id
+			salvage.warehouse_id = site.warehouse_id
+			salvage.stage = &"cancelled"
+			salvage.entrances = site.entrances.duplicate()
+			salvage.output_inventory_id = store.id
+			store.owner_id = salvage.id
+			_world.salvage_sites[salvage.id] = salvage
+			_world.recovery_points[store.id] = _nav.cell_to_world(site.access_cell())
+		_restore(site)
+		site.original_staff.clear()
+		return
 	_nav.set_footprint(id, site.cells, false)
 	site.stage = &"cancelled"
 	_world.buildings.erase(id)
@@ -154,7 +232,7 @@ func cancel_plan(id: int) -> void:
 		site.output_inventory_id = site.input_inventory_id
 		site.input_inventory_id = 0
 		_world.salvage_sites[id] = site
-		_world.recovery_points[site.output_inventory_id] = _nav.cell_to_world(site.entrances[0])
+		_world.recovery_points[site.output_inventory_id] = _nav.cell_to_world(site.access_cell())
 
 
 func commit(kind: StringName, cell: Vector2i, turns: int) -> StringName:
@@ -176,6 +254,7 @@ func commit(kind: StringName, cell: Vector2i, turns: int) -> StringName:
 	if building.input_inventory_id == 0:
 		return &"id_exhausted"
 	# Bounds and ID are validated before the single-threaded commit.
-	_nav.set_footprint(building.id, building.cells)
+	if kind != &"field":
+		_nav.set_footprint(building.id, building.cells)
 	_world.buildings[building.id] = building
 	return &"accepted"

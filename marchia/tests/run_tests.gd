@@ -65,14 +65,15 @@ func _tests() -> Array[Callable]:
 		BuildingTests.plan_access, BuildingTests.plan_shortcuts, BuildingTests.plan_controls])
 	tests.append_array([JobTests.workstation, JobTests.direct_priority, JobTests.job_board,
 		JobTests.job_cleanup, JobTests.claim_timeout, JobTests.job_shortcut])
-	tests.append_array([Management.group_details, Management.building_management, Management.home_management, Management.cargo_details])
+	tests.append_array([Management.profession_group, Management.group_details, Management.building_management, Management.home_management, Management.cargo_details])
 	tests.append_array([WoodChainTests.wood_chain, WoodChainTests.wood_chain_staggered, WorkPanelTests.mouse_build, WorkPanelTests.mouse_sawmill])
-	tests.append_array([FoodChainTests.build_well, FoodChainTests.food_chain, FoodChainTests.mill_carrier,
+	tests.append_array([FoodChainTests.nearby_suppliers, FoodChainTests.granary, FoodChainTests.build_well, FoodChainTests.food_chain, FoodChainTests.mill_carrier,
 		FoodChainTests.busy_doors, FoodChainTests.distant_bakery])
 	tests.append_array([ProductionTests.stock_target, ProductionTests.shared_target,
 		ProductionTests.eco_t08, ProductionTests.eco_t09, ProductionTests.eco_t10,
-		ProductionTests.production_interruption, ProductionTests.extraction, ProductionTests.production_reconfigure, ProductionTests.production_lab])
-	tests.append_array([Construction.eco_t06, Construction.eco_t07, Construction.cancel_work,
+		ProductionTests.full_store_chain, ProductionTests.output_priority, ProductionTests.output_fallback, ProductionTests.production_interruption, ProductionTests.extraction, ProductionTests.production_reconfigure, ProductionTests.production_lab])
+	tests.append_array([Management.upgrade_button, Construction.warehouse_upgrade, Construction.mill_upgrade,
+		Construction.shared_work, Construction.farmers, Construction.partial_build, Construction.eco_t06, Construction.eco_t07, Construction.cancel_work,
 		Construction.cancel_trips, Construction.warehouse_crews, Construction.build_shortcuts])
 	tests.append_array([Economy.eco_t01, Economy.eco_t02, Economy.eco_t03, Economy.eco_t04, Economy.eco_t05])
 	tests.append_array([LogisticsTests.physical_delivery, LogisticsTests.delivery_interrupt,

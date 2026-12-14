@@ -369,7 +369,7 @@ func _draw() -> void:
 			summary = tr("Magazyn · chleb %d · woda %d") % [store.stacks.get(&"bread", 0), store.stacks.get(&"water", 0)]
 		_label(depot + Vector2(-100, -16), summary, GOLD)
 	for salvage in world.salvage_sites.values():
-		var door: Vector2i = salvage.entrances[0]
+		var door: Vector2i = salvage.access_cell()
 		_tile(door, GOLD)
 		var count: int = world.inventory(salvage.output_inventory_id).stacks.get(&"plank", 0)
 		_label(_screen(session.navigation.cell_to_world(door)), tr("Odzysk %d · Shift+T") % count, GOLD)
@@ -396,6 +396,11 @@ func _draw() -> void:
 						caption = "%s · %s %d" % [tr(definition.name_key), tr(names[item]), output.stacks.get(item, 0)]
 			elif building.stage == &"constructing":
 				caption = tr("Budowa %d%%") % floori(100.0 * building.work_done / definition.work_ticks)
+			if definition.upgrade_enabled:
+				if done:
+					caption = caption.replace(tr(definition.name_key), tr(definition.name_key) + (" II" if building.level == 2 else " I"))
+				elif building.saved_input:
+					caption = tr("Ulepszanie do II · %d%%") % floori(100.0 * building.work_done / definition.work_ticks)
 			var offset := Vector2(-35, -16)
 			if done and building.def_id == &"well":
 				offset = Vector2(-175, 6)

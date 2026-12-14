@@ -30,6 +30,7 @@ var _site_id := 0
 var _ids: Array[int] = []
 var _portraits := GridContainer.new()
 var _site_card := Label.new()
+var _upgrade: Button
 var _unit_tabs := HBoxContainer.new()
 var _site_tabs := HBoxContainer.new()
 var _pack_tabs := HBoxContainer.new()
@@ -81,6 +82,10 @@ func _ready() -> void:
 	_site_card.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	_site_card.add_theme_font_size_override("font_size", 15)
 	selected.add_child(_site_card)
+	_upgrade = _button("Upgrade", tr("Ulepsz do II"))
+	_upgrade.pressed.connect(_upgrade_site)
+	selected.add_child(_upgrade)
+	_upgrade.hide()
 	selected.add_child(_target_box)
 	_target_box.hide()
 	_target_box.add_child(_target_label)
@@ -122,10 +127,16 @@ func _ready() -> void:
 	detail.add_child(_jobs)
 	_jobs.add_theme_constant_override("separation", 3)
 	_current.add_theme_font_size_override("font_size", 14)
-	_jobs.add_child(_current)
+	var workplace_row := HBoxContainer.new()
+	_jobs.add_child(workplace_row)
+	workplace_row.add_child(_current)
 	var grid := GridContainer.new()
 	grid.columns = 4
+	var picker := _button("ProfessionPicker", tr("Wybierz profesję ▾"))
+	_jobs.add_child(picker)
+	picker.pressed.connect(func() -> void: grid.visible = not grid.visible)
 	_jobs.add_child(grid)
+	grid.hide()
 	for role: StringName in ROLES:
 		var b := _button(role, tr(ROLES[role]))
 		b.toggle_mode = true
@@ -138,10 +149,11 @@ func _ready() -> void:
 	_hint.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	_hint.add_theme_font_size_override("font_size", 13)
 	bottom.add_child(_hint)
-	var clear := _button(&"Unassign", tr("Zwolnij z pracy"))
+	var clear := _button(&"Unassign", "×")
 	clear.size_flags_horizontal = Control.SIZE_SHRINK_END
 	clear.pressed.connect(_unassign)
-	bottom.add_child(clear)
+	clear.tooltip_text = tr("Usuń miejsce pracy")
+	workplace_row.add_child(clear)
 	gui_input.connect(selection.on_panel_input)
 	session.world_reset.connect(_reset)
 	_reset()
@@ -268,13 +280,27 @@ func _choose(role: StringName) -> void:
 	var plans := $"../Plans"
 	if plans.is_visible_in_tree() and plans.active:
 		plans._stop_placement()
-	_choice = role if _choice != role else &""
+	_buttons[role].get_parent().hide()
 	_error = ""
+	var ids := selection.selected_ids()
+	var skipped := 0
+	for id in ids:
+		var job := selection.planned_job(id)
+		if job.role == role:
+			continue
+		if ids.size() > 1 and job.place:
+			skipped += 1
+			continue
+		var sequence := session.world.next_sequence
+		if session.runner.submit_assignment(id, role, 0) == &"accepted":
+			_sequence = sequence
+	if skipped:
+		_error = tr("Pominięto osoby z miejscem pracy: %d") % skipped
 
 
 func _unassign() -> void:
 	_choice = &""
-	_submit(&"", 0)
+	_submit(session.world.character(_worker).profession_id, 0)
 
 
 func _submit(role: StringName, target: int) -> void:
@@ -313,6 +339,27 @@ func workplace_at(screen: Vector2) -> int:
 		if site.cells.has(cell) or site.entrances.has(cell):
 			return site.id
 	return 0
+
+
+func assign_by_right_click(screen: Vector2) -> bool:
+	var target := workplace_at(screen)
+	if not target or selection.selected_ids().is_empty():
+		return false
+	var handled := false
+	for id in selection.selected_ids():
+		var job := selection.planned_job(id)
+		var role: StringName = job.role
+		var place: int = job.place
+		if role == &"":
+			continue
+		handled = true
+		if place:
+			_error = tr("Najpierw usuń obecne miejsce pracy przyciskiem ×.")
+		elif session.runner.submit_assignment(id, role, target) != &"accepted":
+			_error = tr("To miejsce nie pasuje do profesji.")
+		else:
+			_error = ""
+	return handled
 
 
 func try_workplace(target: int) -> bool:
@@ -386,6 +433,15 @@ func _staff_list() -> void:
 			continue
 		var caption := tr("Tragarz (nosiwoda)") if session.runner.jobs.logistics.is_well(_site_id) else tr(ROLES[role])
 		var b := _button("Hire_" + role, "+ " + caption)
+		if role in [&"farmer", &"miller"]:
+			var place := session.world.buildings[_site_id]
+			var definition: Buildings.Definition = Buildings.DEFINITIONS[place.def_id]
+			var limit := definition.farmer_slots
+			if role == &"miller":
+				limit = definition.upgraded_miller_slots if place.level == 2 else definition.miller_slots
+			var count := members.values().count(role)
+			b.text += " %d/%d" % [count, limit]
+			b.disabled = count >= limit
 		b.pressed.connect(_hire.bind(role))
 		add.add_child(b)
 	for id: int in members:
@@ -428,7 +484,7 @@ func try_hire(id: int) -> bool:
 func _remove_worker(id: int) -> void:
 	var unit := session.world.character(id)
 	if unit != null and unit.assignment == _site_id:
-		session.runner.submit_assignment(id, &"")
+		session.runner.submit_assignment(id, session.world.character(id).profession_id)
 
 
 func _adjust_target(change: int) -> void:
@@ -511,7 +567,13 @@ func _production(site: State.BuildingState) -> String:
 	return text + extra
 
 
+func _upgrade_site() -> void:
+	if session.runner.submit_upgrade(_site_id) == &"accepted":
+		_upgrade.disabled = true
+
+
 func _building(site: State.BuildingState) -> void:
+	_upgrade.visible = session.buildings.can_upgrade(_site_id)
 	var home := site != null and site.def_id == &"hut" and site.stage == &"operational"
 	var productive := site != null and session.production.recipe_for(site.id) != null
 	_site_tabs.get_child(0).visible = home
@@ -531,14 +593,29 @@ func _building(site: State.BuildingState) -> void:
 	else:
 		var definition: Buildings.Definition = Buildings.DEFINITIONS[site.def_id]
 		title = tr(definition.name_key)
+		if definition.upgrade_enabled:
+			title += " II" if site.level == 2 else " I"
+		if _upgrade.visible:
+			_upgrade.disabled = session.world.pending_commands.any(func(order): return order.type == &"upgrade" and order.assignment == _site_id)
+			_upgrade.text = tr("W kolejce") if _upgrade.disabled else tr("Ulepsz do II · Deski × %d") % definition.construction_cost[&"plank"]
+			if site.def_id == &"mill":
+				_upgrade.tooltip_text = tr("Dwa stanowiska młynarzy")
+			elif site.def_id == &"warehouse":
+				_upgrade.tooltip_text = tr("Pojemność po ulepszeniu: %d") % definition.upgraded_capacity
+			else:
+				_upgrade.tooltip_text = tr("Chata II")
 		var stock := _storage(site.input_inventory_id, tr("Wejście") if productive else tr("Zapasy"))
+		if site.saved_input:
+			stock += "\n" + _storage(site.saved_input, tr("Zabezpieczone zapasy"))
+			if site.saved_output:
+				stock += "\n" + _storage(site.saved_output, tr("Produkty"))
 		if site.output_inventory_id:
 			stock += "\n" + _storage(site.output_inventory_id, tr("Wyjście"))
 		if _inventory.text != stock:
 			_inventory.text = stock
 		status = tr("Wstrzymano produkcję") if site.production_paused else tr("Gotowy")
 		if site.stage != &"operational":
-			status = tr("Budowa · %d%%") % floori(100.0 * site.work_done / definition.work_ticks)
+			status = (tr("Ulepszanie · %d%%") if site.saved_input else tr("Budowa · %d%%")) % floori(100.0 * site.work_done / definition.work_ticks)
 			for item in definition.construction_cost:
 				status += "\n%s  %d/%d" % [_item(item), session.world.inventory(site.input_inventory_id).stacks.get(item, 0), definition.construction_cost[item]]
 	_site_card.text = title + "\n" + status
@@ -564,6 +641,7 @@ func _process(_delta: float) -> void:
 		_portraits_for(ids)
 		visible = target != 0 or _worker != 0
 		_portraits.get_parent().visible = not target
+		_upgrade.hide()
 		_site_card.visible = target != 0
 		_pack_tabs.visible = not target
 		_unit_tabs.visible = not target
@@ -607,6 +685,7 @@ func _process(_delta: float) -> void:
 		if site.def_id == &"well" and unit.profession_id == &"carrier":
 			current += " · " + tr("Nosiwoda")
 	_current.text = current
+	_current.get_parent().get_node("Unassign").visible = unit.assignment != 0
 	for role in _buttons:
 		_buttons[role].set_pressed_no_signal(role == (_choice if _choice else unit.profession_id))
 	_hint.modulate = Color("ffab91") if _error else Color("9ed8fa")
@@ -619,7 +698,7 @@ func _process(_delta: float) -> void:
 	elif unit.assignment or unit.recovery_job_id or unit.active_job_id:
 		_hint.text = _status(unit)
 	else:
-		_hint.text = tr("Wybierz profesję i kliknij miejsce pracy na mapie.")
+		_hint.text = tr("Wybierz profesję, a potem kliknij miejsce pracy PPM.")
 
 
 func _status(unit: State.CharacterState) -> String:
