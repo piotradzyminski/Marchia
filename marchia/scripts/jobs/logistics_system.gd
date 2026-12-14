@@ -90,7 +90,7 @@ func can_serve(unit: State.CharacterState, destination: int) -> bool:
 	if unit.profession_id == &"carrier":
 		return true
 	var site: State.BuildingState = _world.buildings.get(destination)
-	if unit.profession_id in [&"craftsman", &"woodcutter", &"miller", &"baker", &"farmer"] and site != null and site.stage == &"operational":
+	if unit.profession_id in [&"miner", &"blacksmith", &"woodcutter", &"craftsman", &"miller", &"baker", &"farmer"] and site != null and site.stage == &"operational":
 		var current: State.JobState = _world.jobs.get(unit.active_job_id)
 		if current != null and current.kind == &"delivery" and current.source_id == site.output_inventory_id:
 			return true
@@ -189,7 +189,7 @@ func _collection(unit: State.CharacterState, offer: State.JobState, item_filter:
 				and (distance > best or (distance == best and site.id >= best_id)))):
 			continue
 		for item in store.stacks:
-			if not _inventory.is_material(item) or (item_filter != &"" and item != item_filter):
+			if item_filter != &"" and item != item_filter:
 				continue
 			if home != null and not home.allowed_goods.is_empty() and not home.allowed_goods.has(item):
 				continue

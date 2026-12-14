@@ -67,6 +67,8 @@ func _tests() -> Array[Callable]:
 		JobTests.job_cleanup, JobTests.claim_timeout, JobTests.job_shortcut])
 	tests.append_array([Management.profession_group, Management.group_details, Management.building_management, Management.home_management, Management.cargo_details])
 	tests.append_array([WoodChainTests.wood_chain, WoodChainTests.wood_chain_staggered, WorkPanelTests.mouse_build, WorkPanelTests.mouse_sawmill])
+	var metals := preload("res://tests/metallurgy_tests.gd")
+	tests.append_array([metals.metallurgy, metals.shared_deposit, metals.forge_pickup])
 	tests.append_array([FoodChainTests.nearby_suppliers, FoodChainTests.granary, FoodChainTests.build_well, FoodChainTests.food_chain, FoodChainTests.mill_carrier,
 		FoodChainTests.busy_doors, FoodChainTests.distant_bakery])
 	tests.append_array([ProductionTests.stock_target, ProductionTests.shared_target,

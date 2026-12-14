@@ -22,6 +22,7 @@ const Buildings := preload("res://scripts/buildings/building_system.gd")
 @export var depot_capacity := 0
 var production: Production
 @export_range(1, 1000) var starting_trees := 3
+@export_range(1, 1000) var starting_ore_batches := 32
 @export var forest_cells := Rect2i()
 var buildings: Buildings
 var world := State.new()
@@ -74,6 +75,8 @@ func _open_workplace(id: int) -> void:
 		&"warehouse", &"granary":
 			world.inventory(site.input_inventory_id).allowed_goods = Buildings.DEFINITIONS[site.def_id].allowed_goods.duplicate()
 			var definition: Buildings.Definition = Buildings.DEFINITIONS[site.def_id]
+			if site.def_id == &"warehouse":
+				world.inventory(site.input_inventory_id).allowed_categories.assign([&"material", &"equipment"])
 			if site.level == 2:
 				inventory.expand_storage(site.input_inventory_id, definition.upgraded_capacity)
 			else:
@@ -84,6 +87,16 @@ func _open_workplace(id: int) -> void:
 			production.configure(id, &"grind_flour")
 		&"bakery":
 			production.configure(id, &"bake_bread")
+		&"mine":
+			if not world.deposit_id:
+				world.deposit_id = production.create_source(&"ore_deposit", starting_ore_batches)
+			production.configure(id, &"mine_ore", world.deposit_id)
+		&"charcoal_kiln":
+			production.configure(id, &"burn_charcoal")
+		&"smelter":
+			production.configure(id, &"smelt_iron")
+		&"forge":
+			production.configure(id, &"forge_spear")
 		&"well":
 			production.configure(id, &"draw_water")
 		&"sawmill":
@@ -106,7 +119,7 @@ func _initialize_depot(point: Vector2, planks: int) -> bool:
 	var capacity := depot_capacity if depot_capacity > 0 else inventory.material_capacity({&"plank": planks})
 	if planks < 0 or depot_capacity < 0 or not navigation.is_walkable(navigation.cell_to_world(cell)) or capacity <= 0:
 		return false
-	var store := inventory.create_storage(capacity, [&"material"])
+	var store := inventory.create_storage(capacity, [&"material", &"equipment"])
 	if not store or (planks > 0 and inventory.add_stock(store, &"plank", planks, &"import") != &"accepted"):
 		return false
 	world.warehouse_access = cell

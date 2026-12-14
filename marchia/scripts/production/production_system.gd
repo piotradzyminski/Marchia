@@ -12,6 +12,10 @@ const RECIPES := {
 	&"harvest_grain": preload("res://resources/recipes/harvest_grain.tres"),
 	&"grind_flour": preload("res://resources/recipes/grind_flour.tres"),
 	&"bake_bread": preload("res://resources/recipes/bake_bread.tres"),
+	&"mine_ore": preload("res://resources/recipes/mine_ore.tres"),
+	&"burn_charcoal": preload("res://resources/recipes/burn_charcoal.tres"),
+	&"smelt_iron": preload("res://resources/recipes/smelt_iron.tres"),
+	&"forge_spear": preload("res://resources/recipes/forge_spear.tres"),
 	&"draw_water": preload("res://resources/recipes/draw_water.tres"),
 	&"fell_tree": preload("res://resources/recipes/fell_tree.tres"),
 }
@@ -28,7 +32,7 @@ func _init(world: State, inventory: Inventory, ticks_per_minute: int) -> void:
 
 
 func create_source(kind: StringName, quantity: int) -> int:
-	if kind != &"tree" or quantity <= 0:
+	if kind not in [&"tree", &"ore_deposit"] or quantity <= 0:
 		return 0
 	var node := State.ResourceNodeState.new()
 	node.id = _world._allocate_id()
@@ -54,12 +58,17 @@ func configure(id: int, recipe_id: StringName, source_id := 0) -> bool:
 		return false
 	var store := _world.inventory(site.input_inventory_id)
 	var load_in := _inventory.material_capacity(recipe.inputs)
-	var load_out := _inventory.material_capacity(recipe.outputs)
+	var load_out := _inventory.goods_capacity(recipe.outputs)
 	if store == null or store.owner_id != id or load_out <= 0 \
 			or (not recipe.inputs.is_empty() and load_in <= 0):
 		return false
 	if not site.output_inventory_id:
-		site.output_inventory_id = _inventory.create_storage(load_out * BUFFER_CYCLES, [&"material"], id)
+		var categories: Array[StringName] = []
+		for item in recipe.outputs:
+			var category := &"material" if _inventory.is_material(item) else &"equipment"
+			if not categories.has(category):
+				categories.append(category)
+		site.output_inventory_id = _inventory.create_storage(load_out * BUFFER_CYCLES, categories, id)
 	var output := _world.inventory(site.output_inventory_id)
 	if output == null or output == store or output.owner_id != id or output.capacity < load_out:
 		return false
@@ -129,7 +138,7 @@ func readiness(site: State.BuildingState, recipe: Recipe) -> StringName:
 	var output := _world.inventory(site.output_inventory_id)
 	if output == null or output.owner_id != site.id or site.input_inventory_id == site.output_inventory_id:
 		return &"invalid_target"
-	if output.capacity - output.used_capacity - output.reserved_in_capacity < _inventory.material_capacity(recipe.outputs):
+	if output.capacity - output.used_capacity - output.reserved_in_capacity < _inventory.goods_capacity(recipe.outputs):
 		return &"output_full"
 	for item in recipe.outputs:
 		if _inventory.space_for(output.id, item) < recipe.outputs[item]:

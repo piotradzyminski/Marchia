@@ -2,7 +2,7 @@ extends PanelContainer
 
 const Session := preload("res://scripts/core/game_session.gd")
 const Work := preload("res://scripts/presentation/work_panel.gd")
-const ITEMS := [&"plank", &"wood", &"grain", &"flour", &"bread", &"water"]
+const ITEMS := [&"plank", &"wood", &"grain", &"flour", &"bread", &"water", &"ore", &"charcoal", &"iron", &"spear"]
 
 @onready var session: Session = $"../../GameSession"
 var _labels: Dictionary[StringName, Label] = {}
@@ -24,7 +24,7 @@ func _ready() -> void:
 	_counter(row, &"free", tr("Wolni"))
 	_counter(row, &"trees", tr("Las"))
 	for item: StringName in ITEMS:
-		_counter(row, item, tr(Work.ITEMS[item]))
+		_counter(row, item, tr("Węgiel") if item == &"charcoal" else tr(Work.ITEMS[item]))
 	for rate: int in [0, 1, 2, 4]:
 		var button := Button.new()
 		button.text = tr("Pauza") if rate == 0 else "%d×" % rate

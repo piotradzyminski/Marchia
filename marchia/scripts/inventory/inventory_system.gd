@@ -10,6 +10,9 @@ const ITEMS := [
 	preload("res://resources/items/grain.tres"),
 	preload("res://resources/items/flour.tres"),
 	preload("res://resources/items/bread.tres"),
+	preload("res://resources/items/ore.tres"),
+	preload("res://resources/items/charcoal.tres"),
+	preload("res://resources/items/iron.tres"),
 	preload("res://resources/items/water.tres"),
 	preload("res://resources/items/plank.tres"),
 	preload("res://resources/items/shield.tres"),
@@ -145,10 +148,17 @@ func unequip(character_id: int, slot: StringName) -> StringName:
 
 
 func material_capacity(cost: Dictionary[StringName, int]) -> int:
+	for id in cost:
+		if not is_material(id):
+			return 0
+	return goods_capacity(cost)
+
+
+func goods_capacity(cost: Dictionary[StringName, int]) -> int:
 	var total := 0
 	for id in cost:
 		var item: Item = _items.get(id)
-		if item == null or item.category != &"material" or cost[id] <= 0 or cost[id] > item.stack_limit:
+		if item == null or cost[id] <= 0 or cost[id] > item.stack_limit:
 			return 0
 		@warning_ignore("integer_division")
 		if cost[id] > (9223372036854775807 - total) / item.weight_units:

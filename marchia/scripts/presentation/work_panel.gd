@@ -4,16 +4,18 @@ const Selection := preload("res://scripts/presentation/selection.gd")
 const State := preload("res://scripts/core/world_state.gd")
 const Buildings := preload("res://scripts/buildings/building_system.gd")
 const ROLES := {&"builder": "Budowniczy", &"carrier": "Tragarz", &"woodcutter": "Drwal", &"craftsman": "Rzemieślnik",
-	&"farmer": "Rolnik", &"miller": "Młynarz", &"baker": "Piekarz"}
+	&"farmer": "Rolnik", &"miller": "Młynarz", &"baker": "Piekarz", &"miner": "Górnik", &"blacksmith": "Kowal"}
 const HINTS := {&"builder": "Kliknij plan budowy.", &"carrier": "Kliknij studnię, magazyn, warsztat lub plan.",
 	&"farmer": "Kliknij pole.", &"miller": "Kliknij młyn.", &"baker": "Kliknij piekarnię.",
-	&"woodcutter": "Kliknij obóz drwali lub tartak.", &"craftsman": "Kliknij tartak."}
+	&"woodcutter": "Kliknij obóz drwali lub tartak.", &"craftsman": "Kliknij tartak, węglarnię lub hutę.",
+	&"miner": "Kliknij kopalnię.", &"blacksmith": "Kliknij kuźnię."}
 
 const GOLD := Color("ffda91")
 const UNIT_TABS := ["Potrzeby", "Profesja", "Umiejętności", "Informacje"]
 const SITE_TABS := ["Mieszkańcy", "Pracownicy", "Produkcja"]
 const ITEMS := {&"wood": "Drewno", &"plank": "Deski", &"shield": "Tarcza", &"spear": "Włócznia", &"long_spear": "Długa włócznia",
-	&"grain": "Zboże", &"flour": "Mąka", &"bread": "Chleb", &"water": "Woda"}
+	&"grain": "Zboże", &"flour": "Mąka", &"bread": "Chleb", &"water": "Woda",
+	&"ore": "Ruda", &"iron": "Żelazo", &"charcoal": "Węgiel drzewny"}
 const SLOTS := {&"head": "Głowa", &"torso": "Tułów", &"off_hand": "Lewa ręka", &"main_hand": "Prawa ręka", &"legs": "Nogi"}
 
 @onready var selection: Selection = $"../Selection"
@@ -538,8 +540,10 @@ func _production(site: State.BuildingState) -> String:
 		inputs.append(tr("Czerpanie wody") if site.def_id == &"well" else tr("Uprawa i zbiór"))
 	var extra := ""
 	if site.resource_id and session.world.resource_nodes.has(site.resource_id):
-		inputs.append(tr("1 × Drzewo"))
-		extra = "\n" + tr("Drzewa w lesie: %d") % session.world.resource_nodes[site.resource_id].remaining
+		var node := session.world.resource_nodes[site.resource_id]
+		var mine := node.kind == &"ore_deposit"
+		inputs.append(tr("1 × Partia złoża") if mine else tr("1 × Drzewo"))
+		extra = "\n" + (tr("Pozostałe partie złoża: %d") if mine else tr("Drzewa w lesie: %d")) % node.remaining
 	var text := "[color=#8bddca]%s  →  %s[/color]\n" % [", ".join(inputs), ", ".join(outputs)]
 	if site.production_paused:
 		text += tr("Wstrzymano") + " · "
@@ -714,6 +718,6 @@ func _status(unit: State.CharacterState) -> String:
 	match unit.idle_reason:
 		&"no_input": return tr("Brak surowców.")
 		&"output_full": return tr("Brak miejsca na produkt.")
-		&"depleted": return tr("Brak drzew.")
+		&"depleted": return tr("Źródło wyczerpane.")
 		&"direct_order": return tr("Wykonuje rozkaz gracza.")
 	return tr("Oczekuje na pracę.")
