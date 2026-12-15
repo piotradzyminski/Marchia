@@ -5,6 +5,8 @@ const InventoryDefs := preload("res://scripts/inventory/inventory_system.gd")
 const SLOT_SIZE := Vector2(62, 33)
 const BAG_COLUMNS := 2
 const BAG_ROWS := 3
+const RESIDENT_COLUMNS := 2
+const RESIDENT_VISIBLE_ROWS := 3
 const POLISH_ALPHABET := "aąbcćdeęfghijklłmnńoópqrsśtuvwxyzźż"
 
 var _health_row := HBoxContainer.new()
@@ -27,7 +29,7 @@ var _bag_cells: Array[PanelContainer] = []
 var _held_cell: PanelContainer
 var _home_link: Button
 var _work_link: Button
-var _resident_rows := VBoxContainer.new()
+var _resident_rows := GridContainer.new()
 var _resident_scroll: ScrollContainer
 var _resident_site := 0
 var _resident_members: Dictionary[int, String] = {}
@@ -60,11 +62,14 @@ func _make_navigation(detail: VBoxContainer) -> void:
 	workplace_row.move_child(_work_link, _current.get_index() + 1)
 	_work_link.hide()
 	_resident_rows.name = "ResidentRows"
-	_resident_rows.add_theme_constant_override("separation", 2)
+	_resident_rows.columns = RESIDENT_COLUMNS
+	_resident_rows.add_theme_constant_override("h_separation", 4)
+	_resident_rows.add_theme_constant_override("v_separation", 2)
 	_scroll(detail, _resident_rows)
 	_resident_scroll = _resident_rows.get_parent() as ScrollContainer
 	_resident_scroll.name = "ResidentsList"
-	_resident_scroll.custom_minimum_size.y = 50
+	_resident_scroll.size_flags_vertical = Control.SIZE_SHRINK_BEGIN
+	_resident_scroll.custom_minimum_size.y = 24
 	_resident_scroll.mouse_force_pass_scroll_events = false
 	detail.move_child(_resident_scroll, _details.get_index() + 1)
 	_resident_scroll.hide()
@@ -159,13 +164,21 @@ func _update_residents(site: State.BuildingState, members: Dictionary[int, Strin
 	_clear(_resident_rows)
 	var ids := members.keys()
 	ids.sort()
+	var row_height := 24.0
 	for id: int in ids:
 		var button := _button("Resident%d" % id, members[id])
-		button.tooltip_text = tr("Przejdź do mieszkańca")
+		button.clip_text = true
+		button.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
+		button.tooltip_text = "%s\n%s" % [members[id], tr("Przejdź do mieszkańca")]
 		button.pressed.connect(_focus_resident.bind(id))
 		_resident_rows.add_child(button)
+		row_height = maxf(row_height, button.get_combined_minimum_size().y)
 	if ids.is_empty():
 		_resident_rows.add_child(_caption(tr("Brak mieszkańców")))
+	# Four residents fit in two rows, six in three. Larger homes can scroll.
+	var visible_rows := clampi(ceili(float(ids.size()) / RESIDENT_COLUMNS), 1, RESIDENT_VISIBLE_ROWS)
+	_resident_scroll.custom_minimum_size.y = visible_rows * row_height \
+		+ (visible_rows - 1) * _resident_rows.get_theme_constant("v_separation") + 2.0
 	_resident_scroll.scroll_vertical = 0
 
 

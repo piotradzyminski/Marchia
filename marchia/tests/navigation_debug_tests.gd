@@ -67,6 +67,17 @@ static func resident_navigation(scene: Node) -> String:
 		return "Home link did not return to the building and focus the footprint."
 	if selection.focus_worker(999999) or selection.focus_building(999999) or selection.building_id != hut.id:
 		return "Invalid navigation changed the current selection."
+	var second := panel.find_child("Resident2", true, false) as Button
+	resident = panel.find_child("Resident1", true, false) as Button
+	if resident == null or second == null or not second.is_visible_in_tree() \
+			or panel._resident_rows.columns != 2 or not is_equal_approx(resident.position.y, second.position.y) \
+			or second.position.x <= resident.position.x:
+		return "Residents are not arranged in two columns."
+	Buttons._click(second)
+	await _refresh(scene)
+	if selection.selected_ids() != [2] or panel._worker != 2 or selection.building_id \
+			or not _camera_at(selection, s.world.character(2).position_xz, zoom):
+		return "Second-column resident did not open the correct character."
 	if s.world.tick != tick or not s.world.pending_commands.is_empty() or unit.home_id != hut.id:
 		return "Navigation changed simulation state during pause."
 	return ""

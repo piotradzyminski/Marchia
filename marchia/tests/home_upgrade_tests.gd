@@ -36,6 +36,21 @@ static func _wait_rest(s: Session, job: State.JobState) -> bool:
 	return false
 
 
+static func _resident_grid_matches(panel: WorkPanel, count: int) -> bool:
+	var grid := panel._resident_rows
+	if grid.columns != 2 or grid.get_child_count() != count or not panel._resident_scroll.is_visible_in_tree():
+		return false
+	var previous_y := -1.0
+	for index in range(0, count, 2):
+		var left := grid.get_child(index) as Button
+		var right := grid.get_child(index + 1) as Button
+		if left == null or right == null or left.position.y <= previous_y \
+				or not is_equal_approx(left.position.y, right.position.y) or right.position.x <= left.position.x:
+			return false
+		previous_y = left.position.y
+	return true
+
+
 static func upgrade_capacity(scene: Node) -> String:
 	var s := _setup(scene)
 	var hut := Food._open(s, &"hut", 9)
@@ -57,6 +72,8 @@ static func upgrade_capacity(scene: Node) -> String:
 	if _housed(s, hut.id) != 4 or pantry.capacity != 16 or hut.input_targets != {&"bread": 8, &"water": 8} \
 			or not panel._details.text.begins_with("Zajęte miejsca: 4/4\n"):
 		return "Hut I capacity or resident count is wrong."
+	if not _resident_grid_matches(panel, 4):
+		return "Hut I residents must occupy two columns and two rows."
 	if s.runner.submit_upgrade(hut.id) != &"accepted":
 		return "Cannot order a real hut upgrade."
 	s.runner.step()
@@ -82,6 +99,8 @@ static func upgrade_capacity(scene: Node) -> String:
 	if not panel._details.text.begins_with("Zajęte miejsca: 6/6\n") \
 			or not panel._details.text.contains("Chleb: 3/12") or not panel._details.text.contains("Woda: 2/12"):
 		return "Hut II HUD counted stock rows as residents or used old limits."
+	if not _resident_grid_matches(panel, 6):
+		return "Hut II residents must occupy two columns and three rows."
 	return "" if Storage._balanced(s) else "Upgrade broke stock accounting."
 
 
