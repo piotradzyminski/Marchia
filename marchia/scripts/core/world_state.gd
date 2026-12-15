@@ -129,6 +129,7 @@ class JobState:
 
 class CharacterState:
 	var id: int
+	var character_name: String
 	var position_xz: Vector2
 	var previous_xz: Vector2
 	var facing := Vector2.DOWN
@@ -145,7 +146,22 @@ class CharacterState:
 	var need_issue: StringName
 	var failed_store := 0
 	var effort_remainder := 0
+	# One canonical field per attribute; strength remains the existing STR source.
 	var strength: int = RESIDENT.strength
+	var dexterity: int = RESIDENT.dexterity
+	var constitution: int = RESIDENT.constitution
+	var perception: int = RESIDENT.perception
+	var intelligence: int = RESIDENT.intelligence
+	var charisma: int = RESIDENT.charisma
+	var willpower: int = RESIDENT.willpower
+	var agility: int = RESIDENT.agility
+	var health: int = RESIDENT.max_health_for(RESIDENT.constitution):
+		get:
+			return clampi(health, 0, max_health()) if alive else 0
+		set(value):
+			health = clampi(value, 0, max_health()) if alive else 0
+			if health == 0:
+				alive = false
 	var profession_id: StringName
 	var previous_profession_id: StringName
 	var assignment := 0
@@ -168,11 +184,26 @@ class CharacterState:
 		@warning_ignore("integer_division")
 		return maxi(0, strength / 4)
 
-	func _init(entity_id: int, position: Vector2, owner: int) -> void:
+	func max_health() -> int:
+		return RESIDENT.max_health_for(constitution)
+
+	func movement_multiplier() -> float:
+		return RESIDENT.movement_multiplier(agility)
+
+	func manual_work_multiplier(weight: float) -> float:
+		return RESIDENT.manual_work_multiplier(dexterity, weight)
+
+	func attributes() -> Dictionary[StringName, int]:
+		return {&"STR": strength, &"DEX": dexterity, &"CON": constitution, &"PER": perception,
+			&"INT": intelligence, &"CHA": charisma, &"WIL": willpower, &"AGI": agility}
+
+	func _init(entity_id: int, position: Vector2, owner: int, female := false, given_name := "") -> void:
 		id = entity_id
 		position_xz = position
 		previous_xz = position
 		owner_id = owner
+		is_female = female
+		character_name = given_name if not given_name.is_empty() else RESIDENT.name_for(id, is_female)
 
 
 var tick := 0
@@ -278,13 +309,16 @@ func _detach_member(id: int) -> void:
 		group.leader_id = group.member_ids[0]
 
 
-func create_character(position_xz: Vector2, owner_id: int = PLAYER_ID) -> int:
+func create_character(position_xz: Vector2, owner_id: int = PLAYER_ID, female := false, given_name := "") -> int:
 	if owner_id <= 0 or not position_xz.is_finite():
+		return 0
+	var clean_name := given_name.strip_edges()
+	if not given_name.is_empty() and not RESIDENT.valid_name(clean_name):
 		return 0
 	var id := _allocate_id()
 	if id == 0:
 		return 0
-	_characters[id] = CharacterState.new(id, position_xz, owner_id)
+	_characters[id] = CharacterState.new(id, position_xz, owner_id, female, clean_name)
 	return id
 
 

@@ -42,4 +42,6 @@ func rebuild(state: State) -> void:
 	for id: int in _views.keys():
 		remove_character(id)
 	for id in state.character_ids():
-		show_character(id, state.character(id).position_xz, state.character(id).is_female)
+		var unit := state.character(id)
+		if unit.alive:
+			show_character(id, unit.position_xz, unit.is_female)

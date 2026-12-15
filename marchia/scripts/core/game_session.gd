@@ -11,6 +11,7 @@ const Inventory := preload("res://scripts/inventory/inventory_system.gd")
 const Formations := preload("res://scripts/formations/formation_system.gd")
 const Production := preload("res://scripts/production/production_system.gd")
 const Buildings := preload("res://scripts/buildings/building_system.gd")
+const Characters := preload("res://scripts/characters/character_system.gd")
 
 @export var world_view: View
 @export var female_spawn_indices := PackedInt32Array()
@@ -31,6 +32,7 @@ var inventory := Inventory.new(world)
 var formations: Formations
 var runner := Runner.new(world)
 var navigation: Navigation
+var characters: Characters
 
 
 func _ready() -> void:
@@ -52,10 +54,10 @@ func new_game() -> void:
 	runner.jobs.production = production
 	production.cycle_invalidated.connect(runner.jobs.cancel)
 	formations = runner.formations
+	characters = Characters.new(world, runner, inventory)
+	characters.character_died.connect(_on_character_died)
 	for i in initial_positions.size():
-		var id := world.create_character(initial_positions[i])
-		if id:
-			world.character(id).is_female = female_spawn_indices.has(i)
+		world.create_character(initial_positions[i], State.PLAYER_ID, female_spawn_indices.has(i))
 	if forest_cells.has_area():
 		var cells: Array[Vector2i] = []
 		for x in range(forest_cells.position.x, forest_cells.end.x):
@@ -159,11 +161,16 @@ func _physics_process(delta: float) -> void:
 		world_view.sync_positions(world, runner.interpolation())
 
 
-func create_character(position_xz: Vector2, owner_id: int = State.PLAYER_ID) -> int:
-	var id := world.create_character(position_xz, owner_id)
+func create_character(position_xz: Vector2, owner_id: int = State.PLAYER_ID, female := false, given_name := "") -> int:
+	var id := world.create_character(position_xz, owner_id, female, given_name)
 	if id != 0 and world_view != null:
-		world_view.show_character(id, world.character(id).position_xz)
+		world_view.show_character(id, world.character(id).position_xz, female)
 	return id
+
+
+func _on_character_died(id: int) -> void:
+	if world_view != null:
+		world_view.remove_character(id)
 
 
 func remove_character(id: int) -> bool:

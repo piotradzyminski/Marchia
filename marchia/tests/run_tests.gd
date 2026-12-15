@@ -26,6 +26,7 @@ const FormationTests = preload("res://tests/formation_tests.gd")
 const StanceTests = preload("res://tests/stance_tests.gd")
 const PanelTests = preload("res://tests/squad_panel_tests.gd")
 const CityTests = preload("res://tests/city_management_tests.gd")
+const CharacterTests = preload("res://tests/character_tests.gd")
 const TEST_SEED := 42
 
 
@@ -41,6 +42,7 @@ func _tests() -> Array[Callable]:
 	var tests := _main_tests()
 	tests.append(MainTests.sandbox)
 	tests.append_array([CityTests.views, CityTests.projections])
+	tests.append_array([CharacterTests.identity, CharacterTests.health, CharacterTests.agility, CharacterTests.death_delivery, CharacterTests.hud])
 	tests.append_array([CameraTests.movement, CameraTests.zoom, CameraTests.picking])
 	tests.append_array([SessionTests.registry, SessionTests.invalid_data,
 		SessionTests.reconstruction, SessionTests.reset_session])

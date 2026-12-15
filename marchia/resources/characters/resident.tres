@@ -5,6 +5,19 @@
 [resource]
 script = ExtResource("1_def")
 strength = 10
+dexterity = 10
+constitution = 10
+perception = 10
+intelligence = 10
+charisma = 10
+willpower = 10
+agility = 10
+base_health = 100
+health_per_constitution = 5
+movement_per_agility = 0.025
+work_per_dexterity = 0.02
+male_names = PackedStringArray("Aldred", "Oswin", "Edwin", "Leofric", "Eadric", "Godric", "Cenric", "Beorn", "Wulfstan", "Aelfric", "Hereward", "Cuthbert", "Eadwine", "Alwin", "Eadgar", "Dunstan")
+female_names = PackedStringArray("Aelfwyn", "Eadgyth", "Wynflaed", "Aethelflaed", "Leofrun", "Eadburh", "Godgifu", "Wulfwyn", "Aelfgifu", "Eadwynn", "Wulfhild", "Hild")
 backpack_capacity = 5
 meal_minutes = 1440
 awake_minutes = 960

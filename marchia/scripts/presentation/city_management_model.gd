@@ -36,7 +36,7 @@ func residents(role: StringName = &"all", housing: StringName = &"all") -> Array
 			continue
 		if (housing == &"housed" and not housed) or (housing == &"homeless" and housed):
 			continue
-		rows.append({"id": id, "role": unit.profession_id, "female": unit.is_female,
+		rows.append({"id": id, "name": unit.character_name, "role": unit.profession_id, "female": unit.is_female,
 			"home": unit.home_id if housed else 0})
 	return rows
 

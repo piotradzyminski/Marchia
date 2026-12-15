@@ -290,7 +290,7 @@ func _population_rows() -> Array[Dictionary]:
 	for unit in model.residents(_value(role_filter), _value(housing_filter)):
 		var role: StringName = unit.role
 		var role_name := tr(Work.FEMALE_ROLES.get(role, Work.ROLES.get(role, String(role)))) if unit.female else tr(Work.ROLES.get(role, String(role)))
-		rows.append(_row([tr("Mieszkaniec #%d") % unit.id, "—", role_name if role else tr("Bez profesji"), "—",
+		rows.append(_row(["%s (#%d)" % [unit.name, unit.id], "—", role_name if role else tr("Bez profesji"), "—",
 			"%s #%d" % [_building(&"hut"), unit.home] if unit.home else tr("Bez domu")], unit.id))
 	return rows
 

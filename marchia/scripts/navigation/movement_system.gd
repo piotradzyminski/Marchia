@@ -30,6 +30,7 @@ var _reservations: Dictionary[Vector2i, int] = {}
 var _step_length: float
 var _stall_ticks: int
 var _detour_tick := -1
+var _march_speed_factors: Dictionary[int, float] = {}
 
 
 func _init(world: State, nav: Nav, hz: int) -> void:
@@ -191,8 +192,17 @@ func _stride(unit: State.CharacterState) -> float:
 	if order.formation_anchor.is_finite() and unit.squad_id == order.squad_id:
 		var group := _world.squad(unit.squad_id)
 		if group != null and order.squad_revision == group.revision:
-			return _step_length * group.speed_factor
-	return _step_length
+			# Every member of a marching formation uses its slowest living member's AGI.
+			# Compute once per group per simulation tick, not once per moved unit.
+			if not _march_speed_factors.has(group.id):
+				var slowest := unit.movement_multiplier()
+				for id in group.member_ids:
+					var member := _world.character(id)
+					if member != null and member.alive:
+						slowest = minf(slowest, member.movement_multiplier())
+				_march_speed_factors[group.id] = slowest
+			return _step_length * group.speed_factor * _march_speed_factors[group.id]
+	return _step_length * unit.movement_multiplier()
 
 
 func _move(unit: State.CharacterState, target: Vector2) -> void:
@@ -312,7 +322,10 @@ func _advance(unit: State.CharacterState, trip: Travel) -> void:
 		return
 	if _must_wait(trip, point):
 		trip.stalled += 1
-		if trip.stalled > _stall_ticks + ceili((trip.gates.size() + 3.5) / _step_length):
+		# A slow gate occupant needs more time; default AGI keeps the existing timeout.
+		var occupant := _world.character(trip.waiting_for)
+		var gate_factor := minf(1.0, occupant.movement_multiplier()) if occupant != null else 1.0
+		if trip.stalled > _stall_ticks + ceili((trip.gates.size() + 3.5) / (_step_length * gate_factor)):
 			_retry(unit, trip)
 		return
 	if _follow_anchor(unit, trip):
@@ -360,6 +373,7 @@ func _advance(unit: State.CharacterState, trip: Travel) -> void:
 
 
 func step() -> void:
+	_march_speed_factors.clear()
 	_bins.clear()
 	for id in _world.character_ids():
 		var unit := _world.character(id)
