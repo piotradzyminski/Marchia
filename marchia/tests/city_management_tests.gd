@@ -80,7 +80,8 @@ static func views(scene: Node) -> String:
 		return "Population view did not open with twenty residents."
 	if not city.age_filter.disabled or city.skill_filter.disabled or not city.skill_min_filter.disabled:
 		return "Age/skill filter availability is incorrect."
-	if s.characters.add_skill_xp(1, &"construction", 250000) != 250000:
+	var learned := Model.State.Skills.definition(&"construction").xp_for_level(25)
+	if s.characters.add_skill_xp(1, &"construction", learned) != learned:
 		return "Cannot prepare trained resident."
 	var skill_index := -1
 	for index in city.skill_filter.item_count:

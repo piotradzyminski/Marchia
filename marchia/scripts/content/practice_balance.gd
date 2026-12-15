@@ -12,6 +12,27 @@ extends Resource
 # Ascending lower bounds; each has a corresponding XP rate in percent.
 @export var level_bands := PackedInt32Array([0, 10, 25, 50, 75, 95, 100])
 @export var xp_rates := PackedInt32Array([200, 150, 100, 65, 30, 10, 0])
+# Target levels (inclusive lower bounds) and costs relative to the skill's
+# reference XP cost. At the default 100 XP reference, 1% costs 1 XP.
+@export var level_cost_starts := PackedInt32Array([1, 2, 11, 26, 51, 76, 96])
+@export var level_cost_rates := PackedInt32Array([1, 10, 25, 50, 100, 150, 250])
+
+
+func level_costs_valid(max_level: int) -> bool:
+	if level_cost_starts.is_empty() or level_cost_starts.size() != level_cost_rates.size():
+		return false
+	if level_cost_starts[0] != 1:
+		return false
+	var previous_start := 0
+	var previous_rate := 0
+	for index in level_cost_starts.size():
+		var start: int = level_cost_starts[index]
+		var rate: int = level_cost_rates[index]
+		if start <= previous_start or start > max_level or rate <= 0 or rate > 1000 or rate < previous_rate:
+			return false
+		previous_start = start
+		previous_rate = rate
+	return true
 
 
 func xp_rate(level: int) -> int:

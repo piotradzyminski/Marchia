@@ -9,6 +9,8 @@ const State := Session.State
 const Order := Jobs.Order
 const Progression := preload("res://scripts/characters/progression_system.gd")
 const Balance := Progression.Balance
+const WorkPanel := preload("res://scripts/presentation/character_work_panel.gd")
+const CityModel := preload("res://scripts/presentation/city_management_model.gd")
 
 
 static func _precise_xp(unit: State.CharacterState, skill: StringName) -> int:
@@ -35,10 +37,11 @@ static func practice_balance(_scene: Node) -> String:
 	if unit.skill_experience(&"construction") != 20 or unit.skill_xp_remainder.has(&"construction"):
 		return "Fractional construction XP was lost."
 	var definition := State.Skills.definition(&"hauling")
-	Progression.add_raw(unit, &"hauling", definition.xp_per_level * 95 - unit.skill_experience(&"hauling"))
+	var master_xp := definition.xp_for_level(95)
+	Progression.add_raw(unit, &"hauling", master_xp - unit.skill_experience(&"hauling"))
 	for i in 200:
 		Progression.award(unit, &"hauling", Balance.delivery_xp)
-	if unit.skill_experience(&"hauling") != definition.xp_per_level * 95 + 500:
+	if unit.skill_experience(&"hauling") != master_xp + 500:
 		return "Master-level hauling XP or fractional carry incorrect."
 	Progression.add_raw(unit, &"hauling", definition.max_xp())
 	if Progression.award(unit, &"hauling", 100) or unit.skill_level(&"hauling") != 100 \
@@ -85,7 +88,7 @@ static func recipe_awards(scene: Node) -> String:
 		s.runner.step()
 		if second.phase == &"complete":
 			break
-	if second.phase != &"complete" or unit.skill_experience(&"carpentry") != 600 \
+	if second.phase != &"complete" or unit.skill_experience(&"carpentry") != 600 or unit.skill_level(&"carpentry") != 1 \
 			or unit.skill_experience(&"woodcutting") or not second.practice_work.is_empty():
 		return "Committed sawmill recipe gave wrong or duplicate XP."
 	Jobs._advance(s, 90)
@@ -169,6 +172,22 @@ static func delivery_practice(scene: Node) -> String:
 			break
 	if trip.phase != &"complete" or worker.skill_experience(&"hauling") != 50 or not Storage._balanced(s):
 		return "Successful physical delivery did not award exactly 0.50 XP."
+	var panel: WorkPanel = scene.get_node("HUD/WorkPanel")
+	var model := CityModel.new(s)
+	if worker.skill_level(&"hauling") != 0 or not panel._skill_text(worker).is_empty() \
+			or not model.residents(&"all", &"all", &"hauling", 1).is_empty():
+		return "A single delivery incorrectly unlocked level 1."
+	# A warehouse plan takes two four-plank deliveries in this fixture.
+	for tick in 1000:
+		s.runner.step()
+		if worker.skill_experience(&"hauling") >= 100:
+			break
+	var rows := model.residents(&"all", &"all", &"hauling", 1)
+	if worker.skill_experience(&"hauling") != 100 or worker.skill_level(&"hauling") != 1 \
+			or panel._skill_text(worker) != "1 - Transport" or rows.size() != 1 \
+			or rows[0].id != worker.id or rows[0].skills.get(&"hauling", 0) != 1 \
+			or not Storage._balanced(s):
+		return "Two real deliveries did not unlock and display level 1 hauling."
 	s = LogisticsTests._setup(scene, &"warehouse")
 	s.set_physics_process(false)
 	worker = s.world.character(1)
@@ -200,7 +219,8 @@ static func skilled_effort(scene: Node) -> String:
 	var unit := s.world.character(1)
 	if not s.characters.set_attribute(1, &"DEX", 20):
 		return "Cannot set DEX."
-	s.characters.add_skill_xp(1, &"carpentry", 500000)
+	var trained_xp := State.Skills.definition(&"carpentry").xp_for_level(50)
+	s.characters.add_skill_xp(1, &"carpentry", trained_xp)
 	s.runner.submit_assignment(1, &"craftsman", site.id)
 	var cycle := _cycle(s, site, 0)
 	if cycle == null or cycle.progress != 0 or cycle.duration_ticks != 300:
@@ -210,13 +230,13 @@ static func skilled_effort(scene: Node) -> String:
 		return "DEX and skill rate did not combine to 180%%: %d." % cycle.progress
 	s.runner.set_speed(0)
 	Jobs._advance(s, 60)
-	if cycle.progress != 54 or unit.skill_experience(&"carpentry") != 500000:
+	if cycle.progress != 54 or unit.skill_experience(&"carpentry") != trained_xp:
 		return "Paused or unfinished work advanced progression."
 	s.runner.set_speed(1)
 	for tick in 600:
 		s.runner.step()
 		if cycle.phase == &"complete":
 			break
-	if cycle.phase != &"complete" or unit.skill_experience(&"carpentry") != 500195 or not Storage._balanced(s):
+	if cycle.phase != &"complete" or unit.skill_experience(&"carpentry") != trained_xp + 195 or not Storage._balanced(s):
 		return "Skilled recipe did not grant the diminished 1.95 XP exactly once."
 	return ""

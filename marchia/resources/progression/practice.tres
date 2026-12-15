@@ -13,3 +13,5 @@ construction_dex_weight = 20
 max_skill_speed_bonus = 100
 level_bands = PackedInt32Array(0, 10, 25, 50, 75, 95, 100)
 xp_rates = PackedInt32Array(200, 150, 100, 65, 30, 10, 0)
+level_cost_starts = PackedInt32Array(1, 2, 11, 26, 51, 76, 96)
+level_cost_rates = PackedInt32Array(1, 10, 25, 50, 100, 150, 250)
