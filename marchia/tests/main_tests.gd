@@ -24,13 +24,24 @@ static func sandbox(scene: Node) -> String:
 	if s.navigation.is_walkable(s.navigation.cell_to_world(s.forest_cells.position)) or plans.active:
 		return "Forest or build mode incorrect."
 	Buttons._click(bar._speeds[0])
-	Buttons._click(plans._build)
+	const CityUI := preload("res://scripts/presentation/city_management_ui.gd")
+	var city: CityUI = scene.get_node("HUD/CityManagement")
+	Buttons._click(city.menu_buttons[&"build"])
 	await tree.process_frame
 	await tree.process_frame
+	var seen := {}
+	var item := city.table.get_root().get_first_child()
+	while item != null:
+		var kind: StringName = item.get_metadata(0)
+		seen[kind] = true
+		if kind == &"logging_camp":
+			item.select(0)
+		item = item.get_next()
 	for kind in s.buildings.DEFINITIONS:
-		if not plans._catalog.get_node(String(kind)).is_visible_in_tree():
+		if not seen.has(kind):
 			return "Missing building " + kind
-	Buttons._click(plans._catalog.get_node("logging_camp"))
+	city._update_build_button()
+	Buttons._click(city.build_button)
 	await tree.process_frame
 	await tree.process_frame
 	Buttons._click(plans._rotate_button)

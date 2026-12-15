@@ -25,6 +25,7 @@ const SquadTests = preload("res://tests/squad_tests.gd")
 const FormationTests = preload("res://tests/formation_tests.gd")
 const StanceTests = preload("res://tests/stance_tests.gd")
 const PanelTests = preload("res://tests/squad_panel_tests.gd")
+const CityTests = preload("res://tests/city_management_tests.gd")
 const TEST_SEED := 42
 
 
@@ -39,6 +40,7 @@ func _main_tests() -> Array[Callable]:
 func _tests() -> Array[Callable]:
 	var tests := _main_tests()
 	tests.append(MainTests.sandbox)
+	tests.append_array([CityTests.views, CityTests.projections])
 	tests.append_array([CameraTests.movement, CameraTests.zoom, CameraTests.picking])
 	tests.append_array([SessionTests.registry, SessionTests.invalid_data,
 		SessionTests.reconstruction, SessionTests.reset_session])
@@ -94,7 +96,7 @@ func _run() -> void:
 		var main_path: String = ProjectSettings.get_setting("application/run/main_scene", "")
 		# Existing component tests use the three-resident fixture. Smoke and sandbox
 		# tests exercise the actual F5 scene configured in project.godot.
-		if test not in _main_tests() and test != MainTests.sandbox:
+		if test not in _main_tests() and test != MainTests.sandbox and test != CityTests.views:
 			main_path = "res://scenes/main/main.tscn"
 		if main_path.is_empty() or change_scene_to_file(main_path) != OK:
 			push_error("Cannot load scene: " + main_path)

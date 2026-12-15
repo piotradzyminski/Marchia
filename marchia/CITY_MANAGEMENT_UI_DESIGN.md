@@ -178,3 +178,18 @@ Proponuje się możliwość jednoczesnego wyświetlania kilku przyczyn wstrzyman
 - Lista budynków produkcyjnych z zawartością magazynów i trzema wymaganymi komunikatami o problemach produkcji.
 
 Dokument opisuje interfejs i jego powiązania z istniejącą logiką gry. Nie zmienia zasad profesji, budownictwa, magazynowania ani produkcji.
+
+
+## 9. Implementacja robocza — 2026-12-15
+
+Zakres przygotowany względem `9e1f93888d61d869cc6c25814057f3dbc38f6b39`; **bez potwierdzenia wykonania w Godot**.
+
+- Panel `CityManagement` w scenie F5 (`sandbox.tscn`), trzy przyciski z ikonami, jedno okno naraz; zamknięcie przez przycisk lub Esc. Otwarcie panelu kończy niezłożony podgląd planu. Menu budowy korzysta z istniejącego mechanizmu planowania; sceny debug pozostają bez zmian funkcjonalnych.
+- Lista mieszkańców: identyfikatory zamiast imion, rzeczywiste profesje i zamieszkanie. Filtry wieku i umiejętności są jawnie nieaktywne: `CharacterState` nie ma jeszcze tych danych. Nie dodano nowych mechanik postaci.
+- Katalog: klasyfikacja istniejących definicji (robocza), koszty bezpośrednio z `construction_cost`. Nie zmieniono kosztów ani receptur.
+- Towary: zapasy fizyczne gracza w magazynie startowym, magazynach budynków, buforach budowy i modernizacji, odzysku budowlanym, plecakach oraz założonym wyposażeniu. Rezerwacje nie zwiększają ani nie zmniejszają fizycznej ilości; ładunek jest już w plecaku. Punkty odzysku bez przypisanego właściciela nie są doliczane. Widok obejmuje aktualną jedną osadę gracza, nie przyszłe osady lub regiony. Kategoria to aktualna kategoria `ItemDef`.
+- Magazyny: magazyn startowy, magazyny i spichlerze (także dotychczasowe zapasy podczas modernizacji); fizyczne zapełnienie `used_capacity / capacity`, miejsce zarezerwowane osobno. Wewnętrzne bufory warsztatów pokazuje zakładka Produkcja.
+- Produkcja: wszystkie istniejące budynki, których typ jest obsługiwany przez receptury; budowa i modernizacja mają osobne statusy. Brak pracownika sprawdzany oddzielnie od pierwszej przyczyny zwróconej przez `ProductionSystem.readiness()`. Aktywna lub wstrzymana produkcja nie jest błędnie diagnozowana na podstawie jej własnych rezerwacji.
+- Odświeżanie tylko otwartego okna co 0,25 s czasu prezentacji; nie przesuwa czasu symulacji i nie zmienia stanu domeny. Wybranie rekordu mieszkańca przez dwuklik przechodzi do dolnego HUD. Pozostałe propozycje (liczniki alarmów, wszystkie jednoczesne przyczyny przestoju, przejście do budynku) nie są zatwierdzonymi wymaganiami i nie zostały wdrożone.
+
+Do walidacji: import Godot 4.8, pełny istniejący runner z dodanymi testami `CityTests.views` i `CityTests.projections`, ręczny test układu i interakcji. Nie zmieniono statusów M3-11 ani M3-12.

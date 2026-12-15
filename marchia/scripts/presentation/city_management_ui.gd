@@ -1,0 +1,407 @@
+extends Control
+
+const Model := preload("res://scripts/presentation/city_management_model.gd")
+const Selection := preload("res://scripts/presentation/selection.gd")
+const Plans := preload("res://scenes/debug/building_plans.gd")
+const Work := preload("res://scripts/presentation/work_panel.gd")
+const CATEGORY_NAMES := {&"housing": "Mieszkalne", &"storage": "Magazynowe",
+	&"extraction": "Wydobywcze", &"production": "Produkcyjne", &"infrastructure": "Infrastruktura",
+	&"other": "Pozostałe", &"material": "Materiały i zapasy", &"equipment": "Wyposażenie"}
+const STATUS_NAMES := {&"no_worker": "Brak pracownika", &"output_full": "Brak miejsca w magazynie",
+	&"no_input": "Brak surowców", &"depleted": "Brak surowców (wyczerpane źródło)",
+	&"source_busy": "Źródło zarezerwowane", &"target_reached": "Osiągnięto docelowy zapas",
+	&"production_paused": "Produkcja wstrzymana", &"working": "Produkcja aktywna",
+	&"approaching": "Pracownik w drodze", &"waiting": "Oczekiwanie na pracownika",
+	&"construction": "W budowie", &"upgrading": "Modernizacja", &"no_recipe": "Brak receptury",
+	&"invalid_target": "Nieprawidłowy magazyn", &"occupied": "Cykl zajęty"}
+const MODE_NAMES := {&"population": "Spis ludności", &"build": "Menu budowy", &"goods": "Spis towarów"}
+const ICONS := {
+	&"population": '<circle cx="8" cy="7" r="3"/><circle cx="17" cy="8" r="2.5"/><path d="M2 20v-3a6 6 0 0 1 12 0v3M15 13a5 5 0 0 1 7 5v2"/>',
+	&"build": '<path d="M2 11L12 3l10 8M5 10v11h14V10M10 21v-7h4v7"/>',
+	&"goods": '<path d="M3 7l9-4 9 4v12l-9 3-9-3zM3 7l9 4 9-4M12 11v11M7 5l9 4"/>'}
+
+@onready var selection: Selection = $"../Selection"
+@onready var plans: Plans = $"../Plans"
+var model: Model
+var mode: StringName = &""
+var goods_tab := 0
+var menu_buttons: Dictionary[StringName, Button] = {}
+var window := PanelContainer.new()
+var title := Label.new()
+var tabs := HBoxContainer.new()
+var filters := HBoxContainer.new()
+var notice := Label.new()
+var table := Tree.new()
+var build_button := Button.new()
+var role_filter: OptionButton
+var housing_filter: OptionButton
+var age_filter: OptionButton
+var skill_filter: OptionButton
+var category_filter: OptionButton
+var sort_filter: OptionButton
+var search_filter: LineEdit
+var _last_rows: Array[Dictionary] = []
+var _refresh_elapsed := 0.0
+
+
+func _ready() -> void:
+	model = Model.new(selection.session)
+	mouse_filter = Control.MOUSE_FILTER_IGNORE
+	var rail := PanelContainer.new()
+	rail.name = "CityMenuRail"
+	add_child(rail)
+	rail.position = Vector2(12, 64)
+	_style(rail)
+	var buttons := VBoxContainer.new()
+	rail.add_child(buttons)
+	for id: StringName in MODE_NAMES:
+		var button := Button.new()
+		button.name = String(id)
+		button.custom_minimum_size = Vector2(40, 40)
+		button.icon = _icon(id)
+		button.tooltip_text = tr(MODE_NAMES[id])
+		button.toggle_mode = true
+		button.focus_mode = Control.FOCUS_NONE
+		button.pressed.connect(_open.bind(id))
+		buttons.add_child(button)
+		menu_buttons[id] = button
+	_guard(rail)
+
+	window.name = "CityMenuWindow"
+	add_child(window)
+	window.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	window.offset_left = 70
+	window.offset_top = 64
+	window.offset_right = -12
+	window.offset_bottom = -205
+	_style(window)
+	var body := VBoxContainer.new()
+	window.add_child(body)
+	var header := HBoxContainer.new()
+	body.add_child(header)
+	title.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	title.add_theme_font_size_override("font_size", 19)
+	header.add_child(title)
+	var close := Button.new()
+	close.text = "×"
+	close.tooltip_text = tr("Zamknij")
+	close.focus_mode = Control.FOCUS_NONE
+	close.pressed.connect(_close)
+	header.add_child(close)
+	body.add_child(tabs)
+	for caption: String in ["Towary", "Magazyny", "Produkcja"]:
+		var button := Button.new()
+		button.text = tr(caption)
+		button.toggle_mode = true
+		button.focus_mode = Control.FOCUS_NONE
+		button.pressed.connect(_switch_goods.bind(tabs.get_child_count()))
+		tabs.add_child(button)
+	body.add_child(filters)
+	notice.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	body.add_child(notice)
+	table.name = "CityTable"
+	table.hide_root = true
+	table.column_titles_visible = true
+	table.select_mode = Tree.SELECT_ROW
+	table.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	table.item_selected.connect(_update_build_button)
+	table.item_activated.connect(_activate_row)
+	body.add_child(table)
+	build_button.text = tr("Wybierz budynek")
+	build_button.focus_mode = Control.FOCUS_NONE
+	build_button.pressed.connect(_activate_row)
+	body.add_child(build_button)
+	_guard(window)
+	selection.session.world_reset.connect(_close)
+	_close()
+
+
+func _style(panel: PanelContainer) -> void:
+	var style := StyleBoxFlat.new()
+	style.bg_color = Color("14212cf5")
+	style.border_color = Color("92764d")
+	style.set_border_width_all(1)
+	style.set_corner_radius_all(7)
+	style.set_content_margin_all(7)
+	panel.add_theme_stylebox_override("panel", style)
+
+
+func _icon(id: StringName) -> Texture2D:
+	var svg := '<svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="#ffda91" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round">%s</svg>' % ICONS[id]
+	var image := Image.new()
+	if image.load_svg_from_string(svg) != OK:
+		return null
+	return ImageTexture.create_from_image(image)
+
+
+func _guard(control: Control) -> void:
+	control.mouse_force_pass_scroll_events = false
+	control.gui_input.connect(selection.on_panel_input)
+	for child in control.get_children():
+		if child is Control:
+			_guard(child)
+
+
+func _open(id: StringName) -> void:
+	if mode == id:
+		_close()
+		return
+	if plans.active:
+		plans.cancel_placement()
+	mode = id
+	for key in menu_buttons:
+		menu_buttons[key].set_pressed_no_signal(key == mode)
+	window.show()
+	_configure()
+
+
+func _close() -> void:
+	mode = &""
+	window.hide()
+	for button in menu_buttons.values():
+		button.set_pressed_no_signal(false)
+	_last_rows.clear()
+
+
+func _unhandled_input(event: InputEvent) -> void:
+	if window.visible and event is InputEventKey and event.pressed and not event.echo and event.keycode == KEY_ESCAPE:
+		_close()
+		get_viewport().set_input_as_handled()
+
+
+func _switch_goods(index: int) -> void:
+	if mode != &"goods" or goods_tab == index:
+		return
+	goods_tab = index
+	_configure()
+
+
+func _option(caption: String, choices: Dictionary) -> OptionButton:
+	var option := OptionButton.new()
+	option.tooltip_text = tr(caption)
+	option.focus_mode = Control.FOCUS_NONE
+	for key in choices:
+		option.add_item(tr(choices[key]))
+		option.set_item_metadata(option.item_count - 1, key)
+	option.select(0)
+	option.item_selected.connect(_filter_changed)
+	filters.add_child(option)
+	_guard(option)
+	return option
+
+
+func _filter_changed(_index: int) -> void:
+	_refresh(true)
+
+
+func _value(option: OptionButton) -> StringName:
+	return StringName(option.get_selected_metadata()) if option.selected >= 0 else &"all"
+
+
+func _columns(captions: Array[String], ratios: Array[int]) -> void:
+	table.clear()
+	table.columns = captions.size()
+	for col in captions.size():
+		table.set_column_title(col, tr(captions[col]))
+		table.set_column_expand(col, true)
+		table.set_column_expand_ratio(col, ratios[col])
+
+
+func _configure() -> void:
+	for child in filters.get_children():
+		filters.remove_child(child)
+		child.queue_free()
+	title.text = tr(MODE_NAMES[mode])
+	tabs.visible = mode == &"goods"
+	for index in tabs.get_child_count():
+		var button := tabs.get_child(index) as Button
+		button.set_pressed_no_signal(index == goods_tab)
+	build_button.visible = mode == &"build"
+	notice.text = ""
+	match mode:
+		&"population":
+			var roles := {&"all": "Wszystkie zawody", &"": "Bez profesji"}
+			roles.merge(Work.ROLES)
+			role_filter = _option("Profesja", roles)
+			housing_filter = _option("Zamieszkanie", {&"all": "Każde zamieszkanie", &"housed": "Z domem", &"homeless": "Bez domu"})
+			age_filter = _option("Wiek", {&"all": "Wiek — brak danych"})
+			age_filter.disabled = true
+			skill_filter = _option("Umiejętności", {&"all": "Umiejętności — brak danych"})
+			skill_filter.disabled = true
+			notice.text = tr("Wiek i umiejętności: brak danych w obecnym modelu postaci.")
+			_columns(["Mieszkaniec", "Wiek", "Profesja", "Umiejętności", "Zamieszkanie"], [2, 1, 2, 2, 2])
+		&"build":
+			category_filter = _option("Przeznaczenie", {&"all": "Wszystkie budynki", &"housing": CATEGORY_NAMES[&"housing"],
+				&"production": CATEGORY_NAMES[&"production"], &"extraction": CATEGORY_NAMES[&"extraction"],
+				&"storage": CATEGORY_NAMES[&"storage"], &"infrastructure": CATEGORY_NAMES[&"infrastructure"],
+				&"other": CATEGORY_NAMES[&"other"]})
+			_columns(["Budynek", "Przeznaczenie", "Koszt budowy"], [3, 2, 3])
+		&"goods":
+			match goods_tab:
+				0:
+					search_filter = LineEdit.new()
+					search_filter.placeholder_text = tr("Szukaj towaru…")
+					search_filter.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+					search_filter.text_changed.connect(_search_changed)
+					filters.add_child(search_filter)
+					_guard(search_filter)
+					category_filter = _option("Kategoria towaru", {&"all": "Wszystkie towary", &"material": CATEGORY_NAMES[&"material"], &"equipment": CATEGORY_NAMES[&"equipment"]})
+					sort_filter = _option("Sortowanie", {&"name_asc": "Nazwa A–Z", &"name_desc": "Nazwa Z–A", &"amount_desc": "Ilość ↓", &"amount_asc": "Ilość ↑"})
+					notice.text = tr("Zapasy gracza: magazyny, budowy, plecaki, wyposażenie i odzysk budowlany. Rezerwacje nie są doliczane.")
+					_columns(["Towar", "Kategoria", "Ilość"], [3, 2, 1])
+				1:
+					notice.text = tr("Magazyn startowy, magazyny i spichlerze. Rezerwacja miejsca pokazana oddzielnie.")
+					_columns(["Magazyn", "Zapełnienie", "Miejsce w rezerwacji", "Towar", "Ilość"], [3, 2, 2, 3, 1])
+				2:
+					notice.text = tr("Stan produkcji i fizyczne zapasy wejściowe oraz wyjściowe.")
+					_columns(["Budynek", "Surowce / wejście", "Produkty / wyjście", "Stan produkcji"], [2, 2, 2, 4])
+	filters.visible = filters.get_child_count() > 0
+	_refresh(true)
+
+
+func _search_changed(_value_text: String) -> void:
+	_refresh(true)
+
+
+func _item(id: StringName) -> String:
+	return tr(Work.ITEMS.get(id, String(id)))
+
+
+func _building(id: StringName) -> String:
+	var definition: Model.Buildings.Definition = Model.Buildings.DEFINITIONS.get(id)
+	return tr(definition.name_key) if definition != null else String(id)
+
+
+func _stock_text(stocks: Dictionary) -> String:
+	var cells := PackedStringArray()
+	var ids := stocks.keys()
+	ids.sort()
+	for id in ids:
+		cells.append("%s × %d" % [_item(id), stocks[id]])
+	return ", ".join(cells) if not cells.is_empty() else tr("Pusto")
+
+
+func _row(cells: Array[String], id: Variant = null) -> Dictionary:
+	return {"cells": cells, "id": id}
+
+
+func _population_rows() -> Array[Dictionary]:
+	var rows: Array[Dictionary] = []
+	for unit in model.residents(_value(role_filter), _value(housing_filter)):
+		var role: StringName = unit.role
+		var role_name := tr(Work.FEMALE_ROLES.get(role, Work.ROLES.get(role, String(role)))) if unit.female else tr(Work.ROLES.get(role, String(role)))
+		rows.append(_row([tr("Mieszkaniec #%d") % unit.id, "—", role_name if role else tr("Bez profesji"), "—",
+			"%s #%d" % [_building(&"hut"), unit.home] if unit.home else tr("Bez domu")], unit.id))
+	return rows
+
+
+func _build_rows() -> Array[Dictionary]:
+	var rows: Array[Dictionary] = []
+	for entry in model.catalog(_value(category_filter)):
+		rows.append(_row([tr(entry.name), tr(CATEGORY_NAMES[entry.category]), _stock_text(entry.cost)], entry.id))
+	return rows
+
+
+func _goods_rows() -> Array[Dictionary]:
+	var rows: Array[Dictionary] = []
+	var category := _value(category_filter)
+	var query := search_filter.text.strip_edges().to_lower()
+	var sort := _value(sort_filter)
+	var goods := model.goods()
+	goods.sort_custom(func(a: Dictionary, b: Dictionary) -> bool:
+		if sort == &"amount_desc" or sort == &"amount_asc":
+			if a.amount != b.amount:
+				return a.amount > b.amount if sort == &"amount_desc" else a.amount < b.amount
+		var left := _item(a.id).to_lower()
+		var right := _item(b.id).to_lower()
+		if left == right:
+			return String(a.id) < String(b.id)
+		return left > right if sort == &"name_desc" else left < right)
+	for entry in goods:
+		if category != &"all" and entry.category != category or not _item(entry.id).to_lower().contains(query):
+			continue
+		rows.append(_row([_item(entry.id), tr(CATEGORY_NAMES.get(entry.category, String(entry.category))), str(entry.amount)], entry.id))
+	return rows
+
+
+func _store_rows() -> Array[Dictionary]:
+	var rows: Array[Dictionary] = []
+	for entry in model.stores():
+		var label := tr("Magazyn startowy") if not entry.site else "%s #%d" % [_building(entry.kind), entry.site]
+		var fill := "%.0f%% (%d/%d)" % [entry.fill, entry.used, entry.capacity] if entry.fill >= 0 else "—"
+		var stocks: Dictionary = entry.stocks
+		if stocks.is_empty():
+			rows.append(_row([label, fill, str(entry.reserved), tr("Pusto"), "0"]))
+		else:
+			var ids := stocks.keys()
+			ids.sort()
+			for id in ids:
+				rows.append(_row([label, fill, str(entry.reserved), _item(id), str(stocks[id])]))
+	return rows
+
+
+func _production_rows() -> Array[Dictionary]:
+	var rows: Array[Dictionary] = []
+	for entry in model.production():
+		var statuses := PackedStringArray()
+		for reason: StringName in entry.statuses:
+			statuses.append(tr(STATUS_NAMES.get(reason, String(reason))))
+		var incoming: Dictionary = entry.input.get("stocks", {})
+		var outgoing: Dictionary = entry.output.get("stocks", {})
+		rows.append(_row(["%s #%d" % [_building(entry.kind), entry.id], _stock_text(incoming), _stock_text(outgoing), "; ".join(statuses)], entry.id))
+	return rows
+
+
+func _refresh(force := false) -> void:
+	if mode.is_empty():
+		return
+	var rows: Array[Dictionary] = []
+	match mode:
+		&"population": rows = _population_rows()
+		&"build": rows = _build_rows()
+		&"goods":
+			match goods_tab:
+				0: rows = _goods_rows()
+				1: rows = _store_rows()
+				2: rows = _production_rows()
+	if not force and rows == _last_rows:
+		return
+	_last_rows = rows
+	var selected := table.get_selected()
+	var previous: Variant = selected.get_metadata(0) if selected != null else null
+	table.clear()
+	var root := table.create_item()
+	for row in rows:
+		var item := table.create_item(root)
+		item.set_metadata(0, row.id)
+		for col in row.cells.size():
+			item.set_text(col, row.cells[col])
+			item.set_tooltip_text(col, row.cells[col])
+		if previous != null and row.id == previous:
+			item.select(0)
+	_update_build_button()
+
+
+func _update_build_button() -> void:
+	build_button.disabled = mode != &"build" or table.get_selected() == null
+
+
+func _activate_row() -> void:
+	var item := table.get_selected()
+	if item == null:
+		return
+	if mode == &"build":
+		if plans.begin_placement(StringName(item.get_metadata(0))):
+			_close()
+	elif mode == &"population":
+		selection.inspect_worker(int(item.get_metadata(0)))
+		_close()
+
+
+func _process(delta: float) -> void:
+	if not window.visible:
+		return
+	_refresh_elapsed += delta
+	if _refresh_elapsed >= 0.25:
+		_refresh_elapsed = 0.0
+		_refresh()

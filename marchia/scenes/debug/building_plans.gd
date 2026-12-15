@@ -41,7 +41,7 @@ func _ready() -> void:
 		process_mode = Node.PROCESS_MODE_DISABLED
 		return
 	if _sandbox:
-		$Legend.position.y += 52
+		$Legend.position += Vector2(58, 52)
 	_create_menu()
 	session.world_reset.connect(_reset)
 	_reset()
@@ -80,6 +80,9 @@ func _create_menu() -> void:
 	_build.pressed.connect(_toggle_menu)
 	_build.gui_input.connect($"../Selection".on_panel_input)
 	dock.add_child(_build)
+	# In the sandbox the city sidebar owns the catalog. Keep only placement controls.
+	if _sandbox:
+		dock.hide()
 
 
 func _position_menu(dock: VBoxContainer) -> void:
@@ -106,6 +109,18 @@ func _stop_placement() -> void:
 	$Legend.hide()
 	plan = null
 	queue_redraw()
+
+
+func begin_placement(id: StringName) -> bool:
+	if not Buildings.DEFINITIONS.has(id) or not session.enable_building_test():
+		return false
+	_place(id)
+	return active and kind == id
+
+
+func cancel_placement() -> void:
+	if active:
+		_stop_placement()
 
 
 func _place(id: StringName) -> void:
@@ -266,6 +281,8 @@ func _pick(screen: Vector2) -> void:
 
 
 func _process(_delta: float) -> void:
+	var dock := _build.get_parent() as Control
+	dock.visible = not _sandbox or active
 	if _rotate_button.visible != (_sandbox and active):
 		_rotate_button.visible = _sandbox and active
 		_build.get_parent().reset_size()
@@ -421,7 +438,7 @@ func _draw() -> void:
 	var definition: Buildings.Definition = Buildings.DEFINITIONS[kind]
 	var cost := definition.construction_cost[&"plank"]
 	if _sandbox:
-		draw_set_transform(Vector2(0, 52))
+		draw_set_transform(Vector2(58, 52))
 	draw_rect(Rect2(Vector2(12, 12), $Legend.size), Color("16232ef5"))
 	_label(Vector2(26, 38), tr("%s   ·   Deski: %d   ·   Plany: %d") % [tr(definition.name_key), cost, world.buildings.size()], GOLD)
 	var controls := tr("Kliknij miejsce na mapie. Obrót i anulowanie znajdziesz po lewej.") if _sandbox else tr("Tab  Zmień     R  Obróć     LPM  Zatwierdź     Esc  Wyjdź")
