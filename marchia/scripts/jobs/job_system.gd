@@ -10,6 +10,7 @@ const Profession := preload("res://scripts/content/profession_def.gd")
 const Production := preload("res://scripts/production/production_system.gd")
 const Buildings := preload("res://scripts/buildings/building_system.gd")
 const Needs := preload("res://scripts/jobs/needs_system.gd")
+const Progression := preload("res://scripts/characters/progression_system.gd")
 const Logistics := preload("res://scripts/jobs/logistics_system.gd")
 
 const PROFESSIONS := {
@@ -34,6 +35,7 @@ var _world: State
 var _nav: Nav
 var _movement: Motion
 var _inventory: Inventory
+var _minute: int
 var _pending: Dictionary[StringName, Array] = {}
 var _helpers: Dictionary[int, Dictionary] = {}
 var _by_station: Dictionary[Vector2i, int] = {}
@@ -48,6 +50,7 @@ var _recovering: Dictionary[int, State.JobState] = {}
 
 
 func _init(world: State, nav: Nav, movement: Motion, inventory: Inventory, minute: int) -> void:
+	_minute = minute
 	needs = Needs.new(world, inventory, nav, minute)
 	_world = world
 	_nav = nav
@@ -526,11 +529,11 @@ func _resume_return(unit: State.CharacterState) -> void:
 
 
 func work() -> void:
-	for job in _recovering.values():
+	for job: State.JobState in _recovering.values():
 		var carrier := _world.character(job.worker_id)
 		if carrier == null or not carrier.alive or carrier.owner_id != job.owner_id:
 			_release(job, &"worker_lost", false, &"cancelled")
-	for job in _active.values():
+	for job: State.JobState in _active.values():
 		if not _active.has(job.id):
 			continue
 		var unit := _world.character(job.worker_id)
@@ -583,31 +586,67 @@ func work() -> void:
 		if job.kind == &"assist":
 			continue
 		var effort: int = _world.tick - job.last_progress_tick
-		if job.kind in [&"construct", &"produce"]:
-			effort = Needs.effort(unit, effort)
-			for helper in _helpers.get(job.id, {}).values():
+		var productive: bool = job.kind in [&"construct", &"produce"]
+		var skill: StringName = Progression.skill_for(job.kind, job.recipe_id)
+		var contributions: Dictionary[int, int] = {}
+		if productive:
+			var weight: float = Progression.Balance.dex_weight(job.kind, job.recipe_id)
+			effort = Progression.effort(unit, skill, weight, Needs.effort(unit, effort))
+			contributions[unit.id] = effort
+			for helper: State.JobState in _helpers.get(job.id, {}).values():
 				if helper.phase == &"working":
 					var worker := _world.character(helper.worker_id)
-					if worker != null and worker.alive and _at_station(helper, worker):
-						effort += Needs.effort(worker, _world.tick - maxi(job.last_progress_tick, helper.last_progress_tick))
+					if worker != null and worker.alive and worker.owner_id == job.owner_id and _at_station(helper, worker):
+						var ticks: int = _world.tick - maxi(job.last_progress_tick, helper.last_progress_tick)
+						var amount: int = Progression.effort(worker, skill, weight, Needs.effort(worker, ticks))
+						contributions[worker.id] = amount
+						effort += amount
 		var elapsed := mini(job.duration_ticks - job.progress, effort)
+		job.last_progress_tick = _world.tick
+		# Fractional effort can legitimately yield no whole tick. Do not cancel such work.
+		if elapsed <= 0:
+			continue
 		if job.kind == &"construct" and not buildings.advance_work(job.destination_id, elapsed):
 			cancel(job.id, &"invalid_materials")
 			continue
 		job.progress += elapsed
-		job.last_progress_tick = _world.tick
+		if productive and skill != &"":
+			_credit_work(job, skill, contributions, elapsed, effort)
 		if job.progress == job.duration_ticks:
 			if job.kind in [&"meal", &"rest"] and not needs.finish(job, unit):
 				cancel(job.id, &"invalid_target")
 				continue
-			if job.kind == &"produce" and not production.finish(job, unit):
-				cancel(job.id, &"invalid_recipe")
-				continue
+			if job.kind == &"produce":
+				if not production.finish(job, unit):
+					cancel(job.id, &"invalid_recipe")
+					continue
+				_credit_cycle(job, skill)
 			_release(job, &"", false, &"complete")
 			if job.kind == &"construct" and _world.buildings[job.destination_id].stage == &"operational":
 				close_site(job.destination_id)
 			elif job.requested_by == unit.id:
 				_detach(unit)
+
+
+# Construction progress is persistent and committed by advance_work. Production
+# progress is provisional until the recipe transaction succeeds.
+func _credit_work(job: State.JobState, skill: StringName, contributions: Dictionary[int, int], elapsed: int, total: int) -> void:
+	var shares := Progression.committed_shares(contributions, elapsed, total)
+	for id in shares:
+		var share: int = shares[id]
+		if share <= 0:
+			continue
+		if job.kind == &"construct":
+			Progression.award(_world.character(id), skill, Progression.Balance.construction_xp_per_minute, share, _minute)
+		else:
+			job.practice_work[id] = job.practice_work.get(id, 0) + share
+
+
+func _credit_cycle(job: State.JobState, skill: StringName) -> void:
+	var base: int = Progression.Balance.recipe_xp.get(job.recipe_id, 0)
+	for id in job.practice_work:
+		Progression.award(_world.character(id), skill, base, job.practice_work[id], job.duration_ticks)
+	job.practice_work.clear()
 
 
 func _transfer(job: State.JobState, unit: State.CharacterState) -> void:
@@ -630,6 +669,7 @@ func _transfer(job: State.JobState, unit: State.CharacterState) -> void:
 	elif returning:
 		_release(job, &"returned", false, &"cancelled")
 	else:
+		Progression.award(unit, &"hauling", Progression.Balance.delivery_xp)
 		_release(job, &"", false, &"complete")
 		var receiver := _world.inventory(job.buffer_id)
 		var destination := job.buffer_id if job.buffer_id == _world.warehouse_id else receiver.owner_id
@@ -718,6 +758,7 @@ func _release(job: State.JobState, reason: StringName, delay := false, terminal:
 		_helpers.erase(job.id)
 	_delayed.erase(job.id)
 	if job.kind == &"produce":
+		job.practice_work.clear()
 		production.release(job)
 		if terminal != &"complete":
 			job.progress = 0

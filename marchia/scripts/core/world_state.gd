@@ -121,6 +121,8 @@ class JobState:
 	var failure_reason: StringName
 	var duration_ticks: int
 	var progress := 0
+	# Actual effective work credited to each participant of an uncommitted recipe.
+	var practice_work: Dictionary[int, int] = {}
 	var last_progress_tick: int
 	var last_position: Vector2
 	var retry_tick := 0
@@ -169,6 +171,8 @@ class CharacterState:
 				alive = false
 	# Canonical, sparse earned XP in hundredths. Missing skill = level 0.
 	var skill_xp: Dictionary[StringName, int] = {}
+	var skill_xp_remainder: Dictionary[StringName, int] = {}
+	var work_rate_remainders: Dictionary[StringName, int] = {}
 	var general_xp := 0 # Separate RPG axis; no level/rewards yet.
 	var profession_id: StringName
 	var previous_profession_id: StringName

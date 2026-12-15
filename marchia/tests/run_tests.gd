@@ -29,6 +29,7 @@ const CityTests = preload("res://tests/city_management_tests.gd")
 const CharacterTests = preload("res://tests/character_tests.gd")
 const SkillTests = preload("res://tests/skill_tests.gd")
 const HudFixTests = preload("res://tests/hud_fix_tests.gd")
+const ProgressionTests = preload("res://tests/progression_tests.gd")
 const TEST_SEED := 42
 
 
@@ -47,6 +48,9 @@ func _tests() -> Array[Callable]:
 	tests.append_array([CharacterTests.identity, CharacterTests.health, CharacterTests.agility, CharacterTests.death_delivery, CharacterTests.hud])
 	tests.append_array([SkillTests.definitions, SkillTests.experience, SkillTests.persistence, SkillTests.filters, SkillTests.hud])
 	tests.append_array([HudFixTests.inventory_grid, HudFixTests.personal_drink, HudFixTests.last_water, HudFixTests.drink_from_well])
+	tests.append_array([ProgressionTests.practice_balance, ProgressionTests.recipe_awards,
+		ProgressionTests.shared_recipe, ProgressionTests.construction_practice,
+		ProgressionTests.delivery_practice, ProgressionTests.skilled_effort])
 	tests.append_array([CameraTests.movement, CameraTests.zoom, CameraTests.picking])
 	tests.append_array([SessionTests.registry, SessionTests.invalid_data,
 		SessionTests.reconstruction, SessionTests.reset_session])

@@ -1,0 +1,15 @@
+[gd_resource type="Resource" script_class="PracticeBalance" format=3]
+
+[ext_resource type="Script" path="res://scripts/content/practice_balance.gd" id="1_balance"]
+
+[resource]
+script = ExtResource("1_balance")
+recipe_skills = Dictionary[StringName, StringName]({&"bake_bread": &"baking", &"burn_charcoal": &"charcoal_burning", &"draw_water": &"hauling", &"fell_tree": &"woodcutting", &"forge_spear": &"blacksmithing", &"grind_flour": &"milling", &"harvest_grain": &"farming", &"mine_ore": &"mining", &"saw_planks": &"carpentry", &"smelt_iron": &"smelting"})
+recipe_xp = Dictionary[StringName, int]({&"bake_bread": 200, &"burn_charcoal": 200, &"draw_water": 25, &"fell_tree": 150, &"forge_spear": 400, &"grind_flour": 150, &"harvest_grain": 100, &"mine_ore": 150, &"saw_planks": 300, &"smelt_iron": 300})
+recipe_dex_weights = Dictionary[StringName, int]({&"bake_bread": 50, &"forge_spear": 100, &"saw_planks": 100, &"smelt_iron": 25})
+delivery_xp = 25
+construction_xp_per_minute = 10
+construction_dex_weight = 20
+max_skill_speed_bonus = 100
+level_bands = PackedInt32Array(0, 10, 25, 50, 75, 95, 100)
+xp_rates = PackedInt32Array(200, 150, 100, 65, 30, 10, 0)
