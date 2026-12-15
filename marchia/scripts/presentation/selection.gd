@@ -88,6 +88,41 @@ func inspect_worker(id: int) -> void:
 		_selected.assign([id])
 
 
+# HUD navigation is not a simulation command. Keep camera zoom and current orders.
+func focus_worker(id: int) -> bool:
+	if not _eligible(id):
+		return false
+	inspect_worker(id)
+	_last_group = 0
+	var point: Vector2 = session.world.character(id).position_xz
+	rig.center_on(Vector3(point.x, 0.0, point.y))
+	return true
+
+
+func focus_building(id: int) -> bool:
+	if id <= 0:
+		return false
+	var point: Vector2 = Vector2.ZERO
+	if id == session.world.warehouse_id:
+		if session.world.inventory(id) == null:
+			return false
+		point = session.navigation.cell_to_world(session.world.warehouse_access)
+	else:
+		var site: Session.State.BuildingState = session.world.buildings.get(id)
+		if site == null or site.owner_id != Session.State.PLAYER_ID or site.stage == &"cancelled" or site.cells.is_empty():
+			return false
+		for cell in site.cells:
+			point += session.navigation.cell_to_world(cell)
+		point /= float(site.cells.size())
+	_cancel_drag()
+	_last_group = 0
+	_selected.clear()
+	active_id = 0
+	building_id = id
+	rig.center_on(Vector3(point.x, 0.0, point.y))
+	return true
+
+
 func select_squad(id: int) -> void:
 	var group := session.world.squad(id)
 	if group != null and group.owner_id == Session.State.PLAYER_ID:

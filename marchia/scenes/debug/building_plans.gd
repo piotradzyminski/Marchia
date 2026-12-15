@@ -29,6 +29,7 @@ var _catalog: VBoxContainer
 var _build: Button
 var _single_plan := false
 var _sandbox := false
+var _debug_labels := false
 var _rotate_button: Button
 
 
@@ -362,6 +363,50 @@ func _transport_status() -> String:
 	return tr("Plac %d · STR %d · oczekiwanie") % [unit.assignment, unit.strength]
 
 
+# Only the normal sandbox hides diagnostics. Dedicated debug scenarios keep
+# their original overlays; placement previews and footprint drawing never change.
+func set_debug_labels(enabled: bool) -> void:
+	_debug_labels = enabled
+	queue_redraw()
+
+
+func debug_labels_visible() -> bool:
+	return not _sandbox or _debug_labels
+
+
+func building_caption(building: Session.State.BuildingState) -> String:
+	var definition: Buildings.Definition = Buildings.DEFINITIONS[building.def_id]
+	var title := tr(definition.name_key)
+	var done: bool = building.stage == &"operational"
+	if definition.upgrade_enabled:
+		title += " II" if building.level == 2 else " I"
+	if not debug_labels_visible():
+		if done:
+			return title
+		return title + " · " + (tr("Ulepszanie") if building.saved_input else tr("Budowa"))
+	var buffer := session.world.inventory(building.input_inventory_id)
+	if buffer == null:
+		return title
+	var caption := tr("Deski %d/%d · w drodze %d") % [buffer.stacks.get(&"plank", 0),
+		definition.construction_cost[&"plank"], buffer.reserved_in.get(&"plank", 0)]
+	if done:
+		caption = tr("%s · gotowe") % title
+		if building.output_inventory_id:
+			var output := session.world.inventory(building.output_inventory_id)
+			var recipe := session.production.recipe_for(building.id)
+			if recipe != null and output != null:
+				var item: StringName = recipe.outputs.keys()[0]
+				var names := preload("res://scripts/presentation/work_panel.gd").ITEMS
+				caption = "%s · %s %d" % [title, tr(names[item]), output.stacks.get(item, 0)]
+	elif building.stage == &"constructing":
+		caption = tr("Budowa %d%%") % floori(100.0 * building.work_done / definition.work_ticks)
+	if building.saved_input:
+		caption = tr("Ulepszanie do II · %d%%") % floori(100.0 * building.work_done / definition.work_ticks)
+	if _sandbox:
+		caption += " · #%d" % building.id
+	return caption
+
+
 func _draw() -> void:
 	var world := session.world
 	if world.warehouse_id == 0:
@@ -374,9 +419,9 @@ func _draw() -> void:
 			&"working": tr("Praca"), &"complete": tr("Gotowe"), &"blocked": tr("Brak drogi"),
 			&"cancelled": tr("Anulowano")}
 		text = tr("Kontrola placu · %s · %d%%") % [phases[job.phase], roundi(100.0 * job.progress / job.duration_ticks)]
-	if not text.is_empty():
+	if debug_labels_visible() and not text.is_empty():
 		_label(Vector2(590, 34), text, GOLD)
-	if _carrier:
+	if debug_labels_visible() and _carrier:
 		_label(Vector2(590, 64), _transport_status(), BLUE)
 	_tile(world.warehouse_access, GOLD)
 	var depot := _screen(session.navigation.cell_to_world(world.warehouse_access))
@@ -385,12 +430,15 @@ func _draw() -> void:
 		var summary := tr("Magazyn · drewno %d · deski %d") % [store.stacks.get(&"wood", 0), store.stacks.get(&"plank", 0)]
 		if session.get_parent().scene_file_path == "res://scenes/debug/food_chain.tscn":
 			summary = tr("Magazyn · chleb %d · woda %d") % [store.stacks.get(&"bread", 0), store.stacks.get(&"water", 0)]
+		if not debug_labels_visible():
+			summary = tr("Magazyn")
 		_label(depot + Vector2(-100, -16), summary, GOLD)
 	for salvage in world.salvage_sites.values():
 		var door: Vector2i = salvage.access_cell()
 		_tile(door, GOLD)
 		var count: int = world.inventory(salvage.output_inventory_id).stacks.get(&"plank", 0)
-		_label(_screen(session.navigation.cell_to_world(door)), tr("Odzysk %d · Shift+T") % count, GOLD)
+		var caption: String = tr("Odzysk %d · Shift+T") % count if debug_labels_visible() else tr("Odzysk")
+		_label(_screen(session.navigation.cell_to_world(door)), caption, GOLD)
 	for building in world.buildings.values():
 		var done: bool = building.stage == &"operational"
 		for tile in building.cells:
@@ -400,25 +448,7 @@ func _draw() -> void:
 		var buffer := world.inventory(building.input_inventory_id)
 		if buffer != null:
 			var point := _screen(session.navigation.cell_to_world(building.cell))
-			var definition: Buildings.Definition = Buildings.DEFINITIONS[building.def_id]
-			var caption := tr("Deski %d/%d · w drodze %d") % [buffer.stacks.get(&"plank", 0),
-				definition.construction_cost[&"plank"], buffer.reserved_in.get(&"plank", 0)]
-			if done:
-				caption = tr("%s · gotowe") % tr(definition.name_key)
-				if building.output_inventory_id:
-					var output := world.inventory(building.output_inventory_id)
-					var recipe := session.production.recipe_for(building.id)
-					if recipe != null:
-						var item: StringName = recipe.outputs.keys()[0]
-						var names := preload("res://scripts/presentation/work_panel.gd").ITEMS
-						caption = "%s · %s %d" % [tr(definition.name_key), tr(names[item]), output.stacks.get(item, 0)]
-			elif building.stage == &"constructing":
-				caption = tr("Budowa %d%%") % floori(100.0 * building.work_done / definition.work_ticks)
-			if definition.upgrade_enabled:
-				if done:
-					caption = caption.replace(tr(definition.name_key), tr(definition.name_key) + (" II" if building.level == 2 else " I"))
-				elif building.saved_input:
-					caption = tr("Ulepszanie do II · %d%%") % floori(100.0 * building.work_done / definition.work_ticks)
+			var caption := building_caption(building)
 			var offset := Vector2(-35, -16)
 			if done and building.def_id == &"well":
 				offset = Vector2(-175, 6)

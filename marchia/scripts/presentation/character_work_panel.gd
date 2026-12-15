@@ -25,6 +25,12 @@ var _bag_panel := HBoxContainer.new()
 var _bag_grid := GridContainer.new()
 var _bag_cells: Array[PanelContainer] = []
 var _held_cell: PanelContainer
+var _home_link: Button
+var _work_link: Button
+var _resident_rows := VBoxContainer.new()
+var _resident_scroll: ScrollContainer
+var _resident_site := 0
+var _resident_members: Dictionary[int, String] = {}
 
 
 func _ready() -> void:
@@ -36,7 +42,131 @@ func _ready() -> void:
 	_make_needs(detail)
 	_make_skills(detail)
 	_make_equipment(_pack_tabs.get_parent() as VBoxContainer)
+	_make_navigation(detail)
 	_show_character_controls(false)
+
+
+func _make_navigation(detail: VBoxContainer) -> void:
+	_home_link = _button(&"HomeLink", "")
+	_home_link.tooltip_text = tr("Przejdź do miejsca zamieszkania")
+	_home_link.pressed.connect(_focus_home)
+	_needs_box.add_child(_home_link)
+	_home_link.hide()
+	var workplace_row := _current.get_parent() as HBoxContainer
+	_work_link = _button(&"WorkLink", "")
+	_work_link.tooltip_text = tr("Przejdź do miejsca pracy")
+	_work_link.pressed.connect(_focus_work)
+	workplace_row.add_child(_work_link)
+	workplace_row.move_child(_work_link, _current.get_index() + 1)
+	_work_link.hide()
+	_resident_rows.name = "ResidentRows"
+	_resident_rows.add_theme_constant_override("separation", 2)
+	_scroll(detail, _resident_rows)
+	_resident_scroll = _resident_rows.get_parent() as ScrollContainer
+	_resident_scroll.name = "ResidentsList"
+	_resident_scroll.custom_minimum_size.y = 50
+	_resident_scroll.mouse_force_pass_scroll_events = false
+	detail.move_child(_resident_scroll, _details.get_index() + 1)
+	_resident_scroll.hide()
+
+
+func _building_name(id: int) -> String:
+	if id > 0 and id == session.world.warehouse_id and session.world.inventory(id) != null:
+		return tr("Magazyn startowy")
+	var site: State.BuildingState = session.world.buildings.get(id)
+	if site == null or site.owner_id != State.PLAYER_ID or site.stage == &"cancelled":
+		return ""
+	var definition: Buildings.Definition = Buildings.DEFINITIONS[site.def_id]
+	var title := tr(definition.name_key)
+	if definition.upgrade_enabled:
+		title += " II" if site.level == 2 else " I"
+	return title
+
+
+func _home_name(unit: State.CharacterState) -> String:
+	var site: State.BuildingState = session.world.buildings.get(unit.home_id)
+	if site == null or site.def_id != &"hut" or site.stage != &"operational":
+		return ""
+	return _building_name(unit.home_id)
+
+
+func _workplace(unit: State.CharacterState) -> int:
+	if unit.assignment:
+		return unit.assignment
+	return unit.home_id if unit.supplies_home() else 0
+
+
+func _focus_home() -> void:
+	var unit := session.world.character(_worker)
+	if not _site_id and unit != null and unit.alive and not _home_name(unit).is_empty():
+		selection.focus_building(unit.home_id)
+
+
+func _focus_work() -> void:
+	var unit := session.world.character(_worker)
+	if not _site_id and unit != null and unit.alive:
+		selection.focus_building(_workplace(unit))
+
+
+func _focus_resident(id: int) -> void:
+	var person := session.world.character(id)
+	var site: State.BuildingState = session.world.buildings.get(_site_id)
+	if site != null and site.def_id == &"hut" and site.stage == &"operational" \
+			and person != null and person.alive and person.home_id == site.id and person.owner_id == site.owner_id:
+		selection.focus_worker(id)
+
+
+func _focus_staff(id: int) -> void:
+	if session.world.assigned_workers.get(_site_id, {}).has(id):
+		selection.focus_worker(id)
+
+
+func _staff_list() -> void:
+	# Reuse the base's hiring/removal controls and cached list. Only navigation
+	# changes, so clicking a name never becomes a hire/remove command.
+	super._staff_list()
+	var members: Dictionary = session.world.assigned_workers.get(_site_id, {})
+	for id: int in members:
+		var worker := _staff.find_child("Worker%d" % id, true, false) as Button
+		var unit := session.world.character(id)
+		if worker == null or unit == null:
+			continue
+		var previous := selection.inspect_worker.bind(id)
+		if worker.pressed.is_connected(previous):
+			worker.pressed.disconnect(previous)
+		var focus := _focus_staff.bind(id)
+		if not worker.pressed.is_connected(focus):
+			worker.pressed.connect(focus)
+		worker.text = "%s · %s" % [unit.character_name, tr(ROLES.get(members[id], "Bez profesji"))]
+		worker.tooltip_text = tr("Przejdź do pracownika")
+		worker.disabled = not unit.alive
+
+
+func _resident_members_for(site: State.BuildingState) -> Dictionary[int, String]:
+	var members: Dictionary[int, String] = {}
+	for id in session.world.character_ids():
+		var person := session.world.character(id)
+		if person.alive and person.owner_id == site.owner_id and person.home_id == site.id:
+			members[id] = person.character_name
+	return members
+
+
+func _update_residents(site: State.BuildingState, members: Dictionary[int, String]) -> void:
+	if _resident_site == site.id and _resident_members == members:
+		return
+	_resident_site = site.id
+	_resident_members = members.duplicate()
+	_clear(_resident_rows)
+	var ids := members.keys()
+	ids.sort()
+	for id: int in ids:
+		var button := _button("Resident%d" % id, members[id])
+		button.tooltip_text = tr("Przejdź do mieszkańca")
+		button.pressed.connect(_focus_resident.bind(id))
+		_resident_rows.add_child(button)
+	if ids.is_empty():
+		_resident_rows.add_child(_caption(tr("Brak mieszkańców")))
+	_resident_scroll.scroll_vertical = 0
 
 
 func _guard(control: Control) -> void:
@@ -307,7 +437,8 @@ func _update_need(id: StringName, current: int, maximum: int) -> void:
 
 func _needs_text(unit: State.CharacterState) -> String:
 	var rows := PackedStringArray()
-	rows.append(tr("Chata %d") % unit.home_id if unit.home_id else tr("Brak miejsca w chacie"))
+	if _home_name(unit).is_empty():
+		rows.append(tr("Brak miejsca w chacie"))
 	if not unit.food_minutes:
 		rows.append(tr("Głód · wydajność pracy %d%%") % State.RESIDENT.hungry_efficiency)
 	var task: State.JobState = session.world.jobs.get(unit.active_job_id)
@@ -335,13 +466,8 @@ func _status(unit: State.CharacterState) -> String:
 
 func _home_details(site: State.BuildingState) -> String:
 	var definition: Buildings.Definition = Buildings.DEFINITIONS[site.def_id]
-	var occupants := PackedStringArray()
-	for id in session.world.character_ids():
-		var person := session.world.character(id)
-		if person.alive and person.owner_id == site.owner_id and person.home_id == site.id:
-			occupants.append("%s · #%d" % [person.character_name, id])
-	var rows := PackedStringArray([tr("Zajęte miejsca: %d/%d") % [occupants.size(), definition.beds_for_level(site.level)]])
-	rows.append_array(occupants)
+	var members := _resident_members_for(site)
+	var rows := PackedStringArray([tr("Zajęte miejsca: %d/%d") % [members.size(), definition.beds_for_level(site.level)]])
 	var pantry := session.world.inventory(site.input_inventory_id)
 	if pantry != null:
 		rows.append(tr("Zapasy:"))
@@ -352,6 +478,7 @@ func _home_details(site: State.BuildingState) -> String:
 
 func _building(site: State.BuildingState) -> void:
 	super._building(site)
+	_resident_scroll.visible = site != null and site.def_id == &"hut" and site.stage == &"operational" and _site_tab == 0
 	if site == null or site.def_id != &"hut" or site.stage != &"operational":
 		return
 	if _upgrade.visible:
@@ -359,15 +486,33 @@ func _building(site: State.BuildingState) -> void:
 		_upgrade.tooltip_text = tr("Chata II · %d miejsc mieszkalnych") % definition.beds_for_level(2)
 	if _site_tab == 0:
 		_details.text = _home_details(site)
+		_update_residents(site, _resident_members_for(site))
 
 
 func _process(delta: float) -> void:
 	super._process(delta)
+	if not visible or not _site_id:
+		_resident_scroll.hide()
 	var unit := session.world.character(_worker) if visible and not _site_id and _worker else null
 	var active := unit != null and unit.alive
 	_show_character_controls(active)
 	if not active:
+		_home_link.hide()
+		_work_link.hide()
 		return
+	var home_name := _home_name(unit)
+	_home_link.visible = _unit_tab == 0 and not home_name.is_empty()
+	_home_link.text = tr("Dom: %s ↗") % home_name
+	var place := _workplace(unit)
+	var work_name := _building_name(place)
+	_work_link.visible = _unit_tab == 1 and not work_name.is_empty()
+	_work_link.text = "%s ↗" % work_name
+	if _work_link.visible and unit.assignment:
+		# The clickable button replaces the place name, while keeping role/status.
+		var original := tr("Magazyn")
+		if session.world.buildings.has(place):
+			original = tr(Buildings.DEFINITIONS[session.world.buildings[place].def_id].name_key)
+		_current.text = _current.text.replace(" · " + original, "")
 	if _ids.size() == 1:
 		_title.text = "%s · #%d" % [unit.character_name, unit.id]
 	_health_bar.max_value = unit.max_health()

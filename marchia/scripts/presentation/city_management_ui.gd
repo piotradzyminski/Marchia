@@ -27,6 +27,7 @@ var model: Model
 var mode: StringName = &""
 var goods_tab := 0
 var menu_buttons: Dictionary[StringName, Button] = {}
+var debug_checkbox := CheckBox.new()
 var window := PanelContainer.new()
 var title := Label.new()
 var tabs := HBoxContainer.new()
@@ -67,6 +68,21 @@ func _ready() -> void:
 		button.pressed.connect(_open.bind(id))
 		buttons.add_child(button)
 		menu_buttons[id] = button
+	var debug_label := Label.new()
+	debug_label.text = tr("DEBUG")
+	debug_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	debug_label.add_theme_font_size_override("font_size", 10)
+	buttons.add_child(debug_label)
+	var debug_row := HBoxContainer.new()
+	debug_row.alignment = BoxContainer.ALIGNMENT_CENTER
+	buttons.add_child(debug_row)
+	debug_checkbox.name = "DebugCheckbox"
+	debug_checkbox.focus_mode = Control.FOCUS_NONE
+	debug_checkbox.tooltip_text = tr("Pokaż numery i dane techniczne budynków na mapie")
+	debug_checkbox.set_pressed_no_signal(false)
+	debug_checkbox.toggled.connect(plans.set_debug_labels)
+	debug_row.add_child(debug_checkbox)
+	plans.set_debug_labels(false)
 	_guard(rail)
 
 	window.name = "CityMenuWindow"
@@ -425,8 +441,8 @@ func _activate_row() -> void:
 		if plans.begin_placement(StringName(item.get_metadata(0))):
 			_close()
 	elif mode == &"population":
-		selection.inspect_worker(int(item.get_metadata(0)))
-		_close()
+		if selection.focus_worker(int(item.get_metadata(0))):
+			_close()
 
 
 func _process(delta: float) -> void:

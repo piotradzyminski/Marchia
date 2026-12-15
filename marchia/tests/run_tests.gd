@@ -31,6 +31,7 @@ const SkillTests = preload("res://tests/skill_tests.gd")
 const HudFixTests = preload("res://tests/hud_fix_tests.gd")
 const ProgressionTests = preload("res://tests/progression_tests.gd")
 const HomeTests = preload("res://tests/home_upgrade_tests.gd")
+const NavigationDebugTests = preload("res://tests/navigation_debug_tests.gd")
 const TEST_SEED := 42
 
 
@@ -83,6 +84,7 @@ func _tests() -> Array[Callable]:
 	var needs := preload("res://tests/needs_tests.gd")
 	tests.append_array([needs.last_loaf, needs.break_and_resume, needs.personal_food, needs.shortage, needs.housing, needs.needs_demo, needs.home_supply, needs.private_meals])
 	tests.append_array([HomeTests.upgrade_capacity, HomeTests.combined_rest, HomeTests.personal_and_reserved, HomeTests.empty_home_rest, HomeTests.public_water_priority])
+	tests.append_array([NavigationDebugTests.resident_navigation, NavigationDebugTests.worker_navigation, NavigationDebugTests.debug_toggle])
 	var metals := preload("res://tests/metallurgy_tests.gd")
 	tests.append_array([metals.metallurgy, metals.shared_deposit, metals.forge_pickup])
 	tests.append_array([FoodChainTests.nearby_suppliers, FoodChainTests.granary, FoodChainTests.build_well, FoodChainTests.food_chain, FoodChainTests.mill_carrier,
@@ -108,7 +110,7 @@ func _run() -> void:
 		var main_path: String = ProjectSettings.get_setting("application/run/main_scene", "")
 		# Existing component tests use the three-resident fixture. Smoke and sandbox
 		# tests exercise the actual F5 scene configured in project.godot.
-		if test not in _main_tests() and test != MainTests.sandbox and test != CityTests.views:
+		if test not in _main_tests() and test != MainTests.sandbox and test != CityTests.views and test != NavigationDebugTests.debug_toggle:
 			main_path = "res://scenes/main/main.tscn"
 		if main_path.is_empty() or change_scene_to_file(main_path) != OK:
 			push_error("Cannot load scene: " + main_path)
