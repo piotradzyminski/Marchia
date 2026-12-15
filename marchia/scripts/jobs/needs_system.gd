@@ -26,7 +26,8 @@ func update() -> void:
 	var vacancies: Dictionary[int, int] = {}
 	for site in _world.buildings.values():
 		if site.def_id == &"hut" and site.owner_id == State.PLAYER_ID and site.stage == &"operational":
-			vacancies[site.id] = Buildings.DEFINITIONS[site.def_id].beds
+			var definition: Buildings.Definition = Buildings.DEFINITIONS[site.def_id]
+			vacancies[site.id] = definition.beds_for_level(site.level)
 	var homeless: Array[State.CharacterState] = []
 	for id in _world.character_ids():
 		var unit := _world.character(id)
@@ -53,8 +54,9 @@ func update() -> void:
 
 # The existing meal job is a physical consumption trip. item_id distinguishes food
 # from drink without adding a parallel reservation or movement lifecycle.
-func _consume(unit: State.CharacterState, item: StringName) -> bool:
-	if item not in [&"bread", &"water"] or _inventory.consume(unit.inventory_id, item, 1, &"consumption") != &"accepted":
+func _consume(unit: State.CharacterState, item: StringName, source_id: int = 0) -> bool:
+	var store: int = source_id if source_id else unit.inventory_id
+	if item not in [&"bread", &"water"] or _inventory.consume(store, item, 1, &"consumption") != &"accepted":
 		return false
 	if item == &"water":
 		unit.thirst_minutes = Resident.drink_minutes
@@ -78,7 +80,9 @@ func _provision_issue(unit: State.CharacterState, item: StringName, issue: Strin
 func _provision(unit: State.CharacterState, item: StringName) -> State.JobState:
 	var job := State.JobState.new()
 	var best := INF
+	var best_rank := 2147483647
 	var stores: Dictionary[int, Vector2i] = {}
+	var well_stores: Array[int] = []
 	var home: State.BuildingState = _world.buildings.get(unit.home_id)
 	var private_store := 0
 	var failed := unit.failed_drink_store if item == &"water" else unit.failed_store
@@ -95,15 +99,18 @@ func _provision(unit: State.CharacterState, item: StringName) -> State.JobState:
 		elif item == &"water" and site.def_id == &"well" and site.output_inventory_id:
 			# Only already-produced water can be collected from a well.
 			stores[site.output_inventory_id] = site.access_cell()
+			well_stores.append(site.output_inventory_id)
 	for store in stores:
 		if _inventory.get_available(store, item) <= 0:
 			continue
 		var distance := unit.position_xz.distance_squared_to(_nav.cell_to_world(stores[store]))
-		if store == private_store and store != failed:
-			distance = -1.0
+		# Home first, then public storage, then produced water at a well.
+		# Within each tier use distance; a failed route is tried last.
+		var rank: int = 0 if store == private_store else (2 if well_stores.has(store) else 1)
 		if store == failed:
-			distance += 1e12
-		if distance < best:
+			rank += 3
+		if rank < best_rank or (rank == best_rank and distance < best):
+			best_rank = rank
 			best = distance
 			job.source_id = store
 			job.station = stores[store]
@@ -126,10 +133,55 @@ func _provision(unit: State.CharacterState, item: StringName) -> State.JobState:
 	return job
 
 
+func _home(unit: State.CharacterState) -> State.BuildingState:
+	var home: State.BuildingState = _world.buildings.get(unit.home_id)
+	if home != null and home.def_id == &"hut" and home.owner_id == unit.owner_id and home.stage == &"operational":
+		return home
+	return null
+
+
+func _home_has(unit: State.CharacterState, home: State.BuildingState, item: StringName) -> bool:
+	return _inventory.get_available(unit.inventory_id, item) > 0 or _inventory.get_available(home.input_inventory_id, item) > 0
+
+
+func _rest_job(home: State.BuildingState) -> State.JobState:
+	var rest := State.JobState.new()
+	rest.id = _world._allocate_id()
+	if not rest.id:
+		return null
+	rest.kind = &"rest"
+	rest.station = home.access_cell()
+	rest.destination_id = home.id
+	rest.duration_ticks = Resident.rest_minutes * _minute
+	return rest
+
+
+func _needs_topup(remaining: int, maximum: int) -> bool:
+	return remaining <= 0 or remaining * 100 < maximum * Resident.home_topup_percent
+
+
+func _eat_and_drink_at_home(unit: State.CharacterState, home: State.BuildingState) -> void:
+	# JobSystem verifies physical presence before finish(). Consume directly from
+	# unreserved pantry stock if personal supplies are absent; no carrying required.
+	if _needs_topup(unit.food_minutes, Resident.meal_minutes):
+		if not _consume(unit, &"bread"):
+			_consume(unit, &"bread", home.input_inventory_id)
+	if _needs_topup(unit.thirst_minutes, Resident.drink_minutes):
+		if not _consume(unit, &"water"):
+			_consume(unit, &"water", home.input_inventory_id)
+
+
 func plan(unit: State.CharacterState) -> State.JobState:
 	if unit.squad_id:
 		return null
 	var can_food := _world.tick >= unit.need_retry
+	var home: State.BuildingState = _home(unit) if not unit.awake_left else null
+	# When all urgent needs can be served at home, one visit is sufficient.
+	# Missing provisions must not prevent a later rest; keep failed-route backoff.
+	var can_rest := home != null and (can_food or unit.need_issue != &"no_route")
+	if can_rest and (unit.food_minutes > 0 or _home_has(unit, home, &"bread")) \
+			and (unit.thirst_minutes > 0 or _home_has(unit, home, &"water")):
+		return _rest_job(home)
 	if can_food and not unit.food_minutes:
 		if _inventory.get_available(unit.inventory_id, &"bread") > 0 and _consume(unit, &"bread"):
 			return null
@@ -144,23 +196,17 @@ func plan(unit: State.CharacterState) -> State.JobState:
 		if drink != null:
 			return drink
 		unit.drink_retry = _world.tick + RETRY_MINUTES * _minute
-	if can_food and not unit.awake_left and unit.home_id:
-		var home: State.BuildingState = _world.buildings.get(unit.home_id)
-		if home != null and home.stage == &"operational":
-			var rest := State.JobState.new()
-			rest.id = _world._allocate_id()
-			if not rest.id:
-				return null
-			rest.kind = &"rest"
-			rest.station = home.access_cell()
-			rest.destination_id = home.id
-			rest.duration_ticks = Resident.rest_minutes * _minute
-			return rest
+	if can_rest:
+		return _rest_job(home)
 	return null
 
 
 func finish(job: State.JobState, unit: State.CharacterState) -> bool:
 	if job.kind == &"rest":
+		var home := _home(unit)
+		if home == null or home.id != job.destination_id or home.access_cell() != job.station:
+			return false
+		_eat_and_drink_at_home(unit, home)
 		unit.awake_left = Resident.awake_minutes
 		if unit.need_issue == &"no_route":
 			unit.need_issue = &""

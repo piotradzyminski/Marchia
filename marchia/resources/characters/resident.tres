@@ -23,4 +23,5 @@ meal_minutes = 1440
 drink_minutes = 1440
 awake_minutes = 960
 rest_minutes = 60
+home_topup_percent = 50
 hungry_efficiency = 75

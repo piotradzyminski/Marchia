@@ -333,6 +333,34 @@ func _status(unit: State.CharacterState) -> String:
 	return super._status(unit)
 
 
+func _home_details(site: State.BuildingState) -> String:
+	var definition: Buildings.Definition = Buildings.DEFINITIONS[site.def_id]
+	var occupants := PackedStringArray()
+	for id in session.world.character_ids():
+		var person := session.world.character(id)
+		if person.alive and person.owner_id == site.owner_id and person.home_id == site.id:
+			occupants.append("%s · #%d" % [person.character_name, id])
+	var rows := PackedStringArray([tr("Zajęte miejsca: %d/%d") % [occupants.size(), definition.beds_for_level(site.level)]])
+	rows.append_array(occupants)
+	var pantry := session.world.inventory(site.input_inventory_id)
+	if pantry != null:
+		rows.append(tr("Zapasy:"))
+		for item in pantry.allowed_goods:
+			rows.append(tr("%s: %d/%d · w drodze: %d") % [_item(item), pantry.stacks.get(item, 0), pantry.item_limits.get(item, 0), pantry.reserved_in.get(item, 0)])
+	return "\n".join(rows)
+
+
+func _building(site: State.BuildingState) -> void:
+	super._building(site)
+	if site == null or site.def_id != &"hut" or site.stage != &"operational":
+		return
+	if _upgrade.visible:
+		var definition: Buildings.Definition = Buildings.DEFINITIONS[site.def_id]
+		_upgrade.tooltip_text = tr("Chata II · %d miejsc mieszkalnych") % definition.beds_for_level(2)
+	if _site_tab == 0:
+		_details.text = _home_details(site)
+
+
 func _process(delta: float) -> void:
 	super._process(delta)
 	var unit := session.world.character(_worker) if visible and not _site_id and _worker else null

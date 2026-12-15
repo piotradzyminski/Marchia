@@ -79,7 +79,7 @@ func _open_workplace(id: int) -> void:
 	match site.def_id:
 		&"hut":
 			var hut: Buildings.Definition = Buildings.DEFINITIONS[site.def_id]
-			var limit := hut.beds * hut.provisions_per_bed
+			var limit := hut.beds_for_level(site.level) * hut.provisions_per_bed
 			var pantry := world.inventory(site.input_inventory_id)
 			pantry.allowed_goods.assign([&"bread", &"water"])
 			for item in pantry.allowed_goods:

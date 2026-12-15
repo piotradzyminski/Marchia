@@ -4,11 +4,16 @@ extends Resource
 @export_range(1, 36000) var work_ticks := 150
 @export_range(0, 100) var provisions_per_bed := 0
 @export_range(0, 100) var beds := 0
+@export_range(0, 100) var upgraded_beds := 0
 @export var id: StringName
 @export var name_key: StringName
 @export var footprint_cells: Array[Vector2i] = []
 @export var entrances: Array[Vector2i] = []
 @export var construction_cost: Dictionary[StringName, int] = {}
+
+
+func beds_for_level(level: int) -> int:
+	return upgraded_beds if level >= 2 and upgraded_beds > 0 else beds
 
 
 func is_valid() -> bool:

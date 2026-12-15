@@ -24,6 +24,8 @@ extends Resource
 @export_range(1, 10000) var drink_minutes := 1440
 @export_range(1, 10000) var awake_minutes := 960
 @export_range(1, 1000) var rest_minutes := 60
+# During rest, refill each provision need below this percentage (0 = only empty needs).
+@export_range(0, 100) var home_topup_percent := 50
 @export_range(1, 100) var hungry_efficiency := 75
 
 
