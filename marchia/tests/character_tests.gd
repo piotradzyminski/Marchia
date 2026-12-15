@@ -7,7 +7,7 @@ const Nav := Session.Navigation
 const Motion := preload("res://scripts/navigation/movement_system.gd")
 const Order := preload("res://scripts/core/command.gd")
 const Model := preload("res://scripts/presentation/city_management_model.gd")
-const WorkPanel := preload("res://scripts/presentation/work_panel.gd")
+const WorkPanel := preload("res://scripts/presentation/character_work_panel.gd")
 const Buttons := preload("res://tests/squad_panel_tests.gd")
 const Logistics := preload("res://tests/logistics_tests.gd")
 const Storage := preload("res://tests/storage_tests.gd")
@@ -188,13 +188,27 @@ static func hud(scene: Node) -> String:
 	Buttons._click(panel._unit_tabs.get_child(0) as Button)
 	await tree.process_frame
 	await tree.process_frame
-	if panel._unit_tab != 0 or not panel._details.text.contains("83 / 100 HP"):
-		return "Needs tab does not show real HP."
+	if panel._unit_tab != 0 or not panel._health_row.is_visible_in_tree() or panel._health_value.text != "83/100" \
+			or panel._health_bar.value != 83 or panel._health_bar.max_value != 100 \
+			or panel._health_row.get_index() >= panel._unit_tabs.get_index():
+		return "Persistent health header does not show real HP above the tabs."
+	if panel._details.text.contains("HP") or panel._details.text.contains("Zdrowie") \
+			or not panel._needs_box.is_visible_in_tree() or panel._need_bars.size() != 3:
+		return "Health was duplicated in Needs or the three needs are absent."
+	var unit := s.world.character(1)
+	unit.thirst_minutes = 720
+	await tree.process_frame
+	await tree.process_frame
+	if panel._need_values[&"thirst"].text != "50%":
+		return "Thirst bar does not reflect simulation state."
 	s.characters.set_attribute(1, &"AGI", 20)
 	Buttons._click(panel._unit_tabs.get_child(3) as Button)
 	await tree.process_frame
 	await tree.process_frame
 	var text := panel._details.text
+	if not panel._health_row.is_visible_in_tree() or panel._health_value.text != "83/100" \
+			or text.contains("HP") or text.contains("Zdrowie") or panel._needs_box.visible:
+		return "Health header was hidden or duplicated on Information."
 	for expected in [s.world.character(1).character_name, "STR 10", "DEX 10", "CON 10", "PER 10", "INT 10", "CHA 10", "WIL 10", "AGI 20", "125%"]:
 		if not text.contains(expected):
 			return "Missing character detail: " + expected

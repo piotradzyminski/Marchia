@@ -3,7 +3,7 @@ extends RefCounted
 const Session := preload("res://scripts/core/game_session.gd")
 const Skills := Session.State.Skills
 const Model := preload("res://scripts/presentation/city_management_model.gd")
-const WorkPanel := preload("res://scripts/presentation/work_panel.gd")
+const WorkPanel := preload("res://scripts/presentation/character_work_panel.gd")
 const Buttons := preload("res://tests/squad_panel_tests.gd")
 
 
@@ -100,14 +100,37 @@ static func hud(scene: Node) -> String:
 	await tree.process_frame
 	panel.selection.inspect_worker(1)
 	s.characters.add_skill_xp(1, &"baking", 253450)
+	s.characters.add_skill_xp(1, &"blacksmithing", 560000)
+	s.characters.add_skill_xp(1, &"construction", 320000)
+	s.characters.add_skill_xp(1, &"armorsmithing", 9999)
 	await tree.process_frame
 	await tree.process_frame
 	Buttons._click(panel._unit_tabs.get_child(2) as Button)
 	await tree.process_frame
 	await tree.process_frame
-	if panel._unit_tab != 2 or not panel._details.text.contains("Piekarstwo: 25/100") \
-			or not panel._details.text.contains("34.50 / 100.00 EXP") or not panel._details.text.contains("Płatnerstwo: 0/100"):
-		return "HUD does not show real skill levels and progress."
+	if panel._unit_tab != 2 or not panel._skills_list.is_visible_in_tree() or panel._details.visible \
+			or panel._skills_list.text != "56 - Kowalstwo\n32 - Budownictwo\n25 - Piekarstwo":
+		return "Skill HUD must show only positive levels, in value-descending order."
+	Buttons._click(panel._sort_level)
+	await tree.process_frame
+	await tree.process_frame
+	if panel._skills_list.text != "25 - Piekarstwo\n32 - Budownictwo\n56 - Kowalstwo":
+		return "Ascending skill-value sort failed."
+	Buttons._click(panel._sort_alpha)
+	await tree.process_frame
+	await tree.process_frame
+	if panel._skills_list.text != "32 - Budownictwo\n56 - Kowalstwo\n25 - Piekarstwo":
+		return "Alphabetical skill sort failed."
+	Buttons._click(panel._sort_alpha)
+	await tree.process_frame
+	await tree.process_frame
+	if panel._skills_list.text != "25 - Piekarstwo\n56 - Kowalstwo\n32 - Budownictwo":
+		return "Reverse alphabetical skill sort failed."
+	panel.selection.inspect_worker(2)
+	await tree.process_frame
+	await tree.process_frame
+	if not panel._skills_list.text.is_empty() or not panel._sort_descending or panel._sort_by_level:
+		return "Untrained skills are visible or sort state was lost."
 	if not s.world.pending_commands.is_empty():
 		return "Read-only skill HUD issued world commands."
 	return ""

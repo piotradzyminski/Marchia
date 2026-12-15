@@ -20,6 +20,7 @@ male_names = PackedStringArray("Aldred", "Oswin", "Edwin", "Leofric", "Eadric", 
 female_names = PackedStringArray("Aelfwyn", "Eadgyth", "Wynflaed", "Aethelflaed", "Leofrun", "Eadburh", "Godgifu", "Wulfwyn", "Aelfgifu", "Eadwynn", "Wulfhild", "Hild")
 backpack_capacity = 5
 meal_minutes = 1440
+drink_minutes = 1440
 awake_minutes = 960
 rest_minutes = 60
 hungry_efficiency = 75

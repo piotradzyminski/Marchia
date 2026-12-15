@@ -20,6 +20,8 @@ extends Resource
 @export_range(1, 100) var backpack_capacity := 5
 
 @export_range(1, 10000) var meal_minutes := 1440
+# Provisional: one drink per world day, independent of food.
+@export_range(1, 10000) var drink_minutes := 1440
 @export_range(1, 10000) var awake_minutes := 960
 @export_range(1, 1000) var rest_minutes := 60
 @export_range(1, 100) var hungry_efficiency := 75

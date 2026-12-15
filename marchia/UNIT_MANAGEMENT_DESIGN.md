@@ -20,16 +20,13 @@ Przeznaczenie lewej części dolnego panelu nie zostało jeszcze ustalone.
 Wszystkie zakładki w obrębie danego panelu są ułożone horyzontalnie, obok siebie. Każdy panel ma własny obszar zawartości.
 
 ```text
-┌──────────────────────────────────────────────────────────────────────────────────────────┐
-│                                        ŚWIAT GRY                                         │
-├──────────────┬───────────────────┬─────────────────────┬─────────────────────────────────┤
-│              │ ZAZNACZONE        │ Sloty │ Plecak      │ Potrzeby│Profesja│Umiej.│Inform. │
-│              │ JEDNOSTKI         ├─────────────────────┼─────────────────────────────────┤
-│ Obszar       │                   │                     │                                 │
-│ niezdefin.   │ [01] [02] [03]    │ Zawartość aktywnej  │ Zawartość aktywnej zakładki    │
-│              │ [04] [05] [06]    │ zakładki ekwipunku  │ szczegółów postaci              │
-│              │                   │                     │                                 │
-└──────────────┴───────────────────┴─────────────────────┴─────────────────────────────────┘
+┌──────────────────┬──────────────────────────┬─────────────────────────────────┐
+│ ZAZNACZONE       │ Ekwipunek | Plecak       │ HP  [pasek]  85/100              │
+│ JEDNOSTKI        ├──────────────────────────┼─────────────────────────────────┤
+│                  │         [Głowa]          │ Potrzeby | Profesja | Umiej. | Inf.│
+│ [01] [02] [03]   │ [L. ręka][Tułów][P. ręka]├─────────────────────────────────┤
+│ [04] [05] [06]   │         [Nogi]           │ Zawartość aktywnej zakładki     │
+└──────────────────┴──────────────────────────┴─────────────────────────────────┘
 ```
 
 Schemat jest poglądowy. Nie określa docelowych proporcji paneli, liczby widocznych portretów ani stylistyki graficznej.
@@ -56,9 +53,9 @@ Panel przedstawia aktualnie zaznaczoną jednostkę lub wszystkie jednostki nale�
 
 ## 4. Panel ekwipunku
 
-Panel ma dwie niezależne, horyzontalne zakładki: **Sloty | Plecak**.
+Panel ma dwie niezależne, horyzontalne zakładki: **Ekwipunek | Plecak**.
 
-### 4.1. Sloty
+### 4.1. Ekwipunek
 
 Zakładka pokazuje wyposażenie założone przez postać. Każda jednostka ma pięć slotów wyposażenia:
 
@@ -70,41 +67,27 @@ Zakładka pokazuje wyposażenie założone przez postać. Każda jednostka ma pi
 | Prawa ręka | Broń, tarcza, narzędzie |
 | Nogi | Spodnie, nagolenniki |
 
-Przykładowy układ:
+Układ zatwierdzony: pięć graficznych okienek rozmieszczonych anatomicznie.
 
 ```text
-┌─────────────────────┐
-│ Sloty │ Plecak      │
-├─────────────────────┤
-│       [Głowa]       │
-│       [Tułów]       │
-│ [L. ręka] [P. ręka] │
-│       [Nogi]        │
-└─────────────────────┘
+            [Głowa]
+[Lewa ręka] [Tułów] [Prawa ręka]
+            [Nogi]
 ```
 
-Przykłady wyposażenia nie stanowią zamkniętej listy dopuszczalnych przedmiotów. Rozmieszczenie graficzne slotów jest poglądowe.
+W wersji roboczej okienko prezentuje nazwę części ciała i założony przedmiot. Puste pole ma znak `—`. Istniejąca blokada lewej ręki przez broń dwuręczną jest oznaczona wizualnie, bez duplikacji przedmiotu w stanie ekwipunku. Ikony docelowych przedmiotów, sylwetka i przeciąganie pozostają otwarte.
 
 ### 4.2. Plecak
 
-Zakładka zawiera dwa odrębne obszary:
-
-- **Plecak** — przedmioty przechowywane przez postać, np. zapasy i dodatkowe narzędzia.
-- **Trzymany przedmiot** — aktualnie przenoszony przedmiot lub surowiec, np. drewno, kamień, worek zboża.
+Dwa odrębne obszary: siatka plecaka domyślnie 2 kolumny × 3 wiersze (6 kratek) oraz osobne okienko trzymanego przedmiotu.
 
 ```text
-┌─────────────────────┐
-│ Sloty │ Plecak      │
-├─────────────────────┤
-│ Plecak              │
-│ [ ] [ ] [ ] ...     │
-│                     │
-│ Trzymany przedmiot  │
-│ [ przedmiot ]       │
-└─────────────────────┘
+[ ][ ]   Trzymany
+[ ][ ]   [ przedmiot ]
+[ ][ ]
 ```
 
-Trzymany przedmiot jest prezentowany oddzielnie od plecaka. Nie przesądza to, czy jego przenoszenie blokuje jeden lub oba sloty rąk.
+Plecak pokazuje rzeczywiste stosy, z licznikiem ilości przy więcej niż jednej sztuce. Aktualnie niesiony ładunek jest odjęty tylko od widoku stosu w plecaku, a pokazany w osobnym okienku; stan zapasów nie zmienia się. Układ 6 kratek nie ustanawia nowej pojemności ani limitu udźwigu. Dla większych istniejących plecaków dodatkowe wiersze mogą być przewijane. Większe przedmioty wielokratkowe, zasady stosów, zmiana rozmiaru plecaka przez wyposażenie i ręczne przenoszenie pozostają do ustalenia.
 
 ### 4.3. Powiązanie z transportem
 
@@ -116,13 +99,17 @@ Panel posiada cztery horyzontalnie ułożone zakładki w następującej kolejno�
 
 **Potrzeby | Profesja | Umiejętności | Informacje**
 
+Nad zakładkami znajduje się jeden stały pasek HP z aktualną i maksymalną wartością zdrowia aktywnej jednostki. Jest widoczny we wszystkich czterech zakładkach; nie powielamy HP w Potrzebach ani Informacjach. Przy zaznaczeniu grupy pasek odpowiada aktualnie aktywnej postaci.
+
 Kliknięcie zakładki przełącza zawartość panelu. Poniższe zakresy danych stanowią roboczą specyfikację zawartości, a przykładowe pola nie ustanawiają nowych mechanik gry.
 
 ### 5.1. Potrzeby
 
 Prezentacja aktualnego stanu potrzeb postaci.
 
-Przykładowe wskaźniki: głód, pragnienie, odpoczynek, zdrowie i morale. Docelowy zestaw wskaźników musi być zgodny z systemem postaci.
+Zatwierdzone wskaźniki w bieżącym HUD: **Jedzenie | Pragnienie | Sen**, każdy z osobnym paskiem 0–100%. Jedzenie zastępuje Sytość, Sen zastępuje Energię. Pragnienie zaspokajają napoje (obecnie tylko woda). Jedzenie i woda są fizycznie pobierane i konsumowane z zapasów; sen używa istniejącego odpoczynku w chacie. HP pozostaje nad zakładkami.
+
+Robocza implementacja pragnienia: 1440 minut świata na jedną porcję wody, próg pobierania 0, osobna ponowna próba po 10 minutach, własny plecak przed pobraniem, następnie własna chata i dostępne zapasy osady (magazyn lub gotowa woda w studni). Zadanie konsumpcji używa istniejącego systemu rezerwacji i ruchu. Potrzeba jest obsługiwana między zadaniami, bez przerywania załadowanej dostawy. Brak nowych kar wydajności lub HP za pragnienie do czasu ustalenia balansu.
 
 ### 5.2. Profesja
 
@@ -139,13 +126,9 @@ Proponowane informacje:
 
 Prezentacja kompetencji postaci, niezależnie od aktualnie wykonywanej profesji.
 
-Proponowane informacje dla każdej umiejętności:
+Wyłącznie umiejętności o poziomie większym niż 0. Format pojedynczego wiersza: `56 - Kowalstwo`. Bez procentów, mianownika `/100` i informacji o EXP. Brak umiejętności daje pustą listę.
 
-- Nazwa umiejętności.
-- Aktualny poziom.
-- Postęp doświadczenia do następnego poziomu.
-
-Proponowana zasada: zmiana profesji nie powoduje utraty wcześniej zdobytych umiejętności. Reguły rozwoju, wymagania poziomów i tempo zdobywania doświadczenia pozostają w systemie postaci.
+Dwa przyciski sortowania: A–Z / Z–A i Wartość ↓ / Wartość ↑. Ponowne kliknięcie aktywnego przycisku odwraca kierunek. Roboczo domyślne sortowanie malejąco według wartości, remisy alfabetycznie; wybrany sposób pozostaje przy zmianie aktywnej jednostki. Dane XP i mechanika rozwoju pozostają bez zmian. Zmiana profesji nie powoduje utraty wcześniej zdobytych umiejętności.
 
 ### 5.4. Informacje
 
@@ -170,16 +153,16 @@ Proponowane informacje:
 ## 7. Otwarte decyzje projektowe
 
 - Przeznaczenie lewej części HUD (propozycja: minimapa).
-- Pojemność i sposób organizacji plecaka.
+- Fizyczna pojemność plecaka, limity stosów i przedmioty wielokratkowe (układ widoku 2×3 jest ustalony).
 - Zasady wyposażania przedmiotów dwuręcznych.
 - Zależność między trzymanym przedmiotem a slotami rąk.
 - Sposób prezentacji udźwigu i liczby przenoszonych jednostek surowca.
 - Ręczne przekazywanie przedmiotów między postaciami oraz ich zakładanie i zdejmowanie.
 - Domyślna aktywna jednostka przy zaznaczeniu grupy.
 - Zachowanie paneli przy braku zaznaczenia oraz przy zaznaczeniu większej liczby jednostek niż mieści się w panelu.
-- Docelowy zestaw wskaźników potrzeb i zakres interakcji w zakładce Profesja.
+- Dalsze potrzeby, tempo ich spadku i kary za pragnienie oraz zakres interakcji w zakładce Profesja.
 - Sterowanie klawiaturą, skróty, przeciąganie przedmiotów i obsługa rozkazów grupowych.
 
 ## 8. Zakres zatwierdzonych ustaleń
 
-Za ustalone uznaje się rozmieszczenie trzech głównych obszarów interfejsu, horyzontalny układ zakładek, podział ekwipunku na Sloty i Plecak, pięć slotów wyposażenia, odrębną prezentację plecaka i trzymanego przedmiotu oraz cztery zakładki szczegółów postaci. Pozostałe propozycje wymagają zatwierdzenia przed traktowaniem ich jako wiążących wymagań implementacyjnych.
+Za ustalone uznaje się rozmieszczenie trzech głównych obszarów interfejsu, horyzontalny układ zakładek, podział ekwipunku na Ekwipunek i Plecak, pięć slotów wyposażenia, odrębną prezentację plecaka i trzymanego przedmiotu oraz cztery zakładki szczegółów postaci. Ponadto zatwierdzono anatomiczne okienka ekwipunku, domyślną siatkę plecaka 2×3, HP nad zakładkami, trzy potrzeby i format oraz sortowanie umiejętności według aktualizacji powyżej. Pozostałe propozycje wymagają zatwierdzenia przed traktowaniem ich jako wiążących wymagań implementacyjnych.

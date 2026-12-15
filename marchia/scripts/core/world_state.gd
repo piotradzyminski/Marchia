@@ -142,6 +142,10 @@ class CharacterState:
 	var waiting_for_site := false
 	var home_id := 0
 	var food_minutes: int = RESIDENT.meal_minutes
+	var thirst_minutes: int = RESIDENT.drink_minutes
+	var drink_retry := 0
+	var drink_issue: StringName
+	var failed_drink_store := 0
 	var awake_left: int = RESIDENT.awake_minutes
 	var need_retry := 0
 	var need_issue: StringName

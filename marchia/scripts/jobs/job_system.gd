@@ -395,7 +395,7 @@ func plan() -> void:
 			_detach(unit)
 		if not unit.alive or unit.owner_id != State.PLAYER_ID or unit.active_job_id != 0:
 			continue
-		if unit.profession_id == &"" and unit.recovery_job_id == 0 and unit.food_minutes and unit.awake_left and not unit.supplies_home():
+		if unit.profession_id == &"" and unit.recovery_job_id == 0 and unit.food_minutes and unit.thirst_minutes and unit.awake_left and not unit.supplies_home():
 			continue
 		if not unit.order_queue.is_empty() or unit.movement_status == &"holding" or _world.tick < unit.resume_work_tick:
 			unit.idle_reason = &"direct_order"
