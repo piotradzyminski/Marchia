@@ -1,0 +1,891 @@
+diff --git a/marchia/scenes/debug/building_plans.gd b/marchia/scenes/debug/building_plans.gd
+--- a/marchia/scenes/debug/building_plans.gd
++++ b/marchia/scenes/debug/building_plans.gd
+@@ -41,7 +41,7 @@
+ 		process_mode = Node.PROCESS_MODE_DISABLED
+ 		return
+ 	if _sandbox:
+-		$Legend.position.y += 52
++		$Legend.position += Vector2(58, 52)
+ 	_create_menu()
+ 	session.world_reset.connect(_reset)
+ 	_reset()
+@@ -80,6 +80,9 @@
+ 	_build.pressed.connect(_toggle_menu)
+ 	_build.gui_input.connect($"../Selection".on_panel_input)
+ 	dock.add_child(_build)
++	# In the sandbox the city sidebar owns the catalog. Keep only placement controls.
++	if _sandbox:
++		dock.hide()
+ 
+ 
+ func _position_menu(dock: VBoxContainer) -> void:
+@@ -106,6 +109,18 @@
+ 	$Legend.hide()
+ 	plan = null
+ 	queue_redraw()
++
++
++func begin_placement(id: StringName) -> bool:
++	if not Buildings.DEFINITIONS.has(id) or not session.enable_building_test():
++		return false
++	_place(id)
++	return active and kind == id
++
++
++func cancel_placement() -> void:
++	if active:
++		_stop_placement()
+ 
+ 
+ func _place(id: StringName) -> void:
+@@ -266,6 +281,8 @@
+ 
+ 
+ func _process(_delta: float) -> void:
++	var dock := _build.get_parent() as Control
++	dock.visible = not _sandbox or active
+ 	if _rotate_button.visible != (_sandbox and active):
+ 		_rotate_button.visible = _sandbox and active
+ 		_build.get_parent().reset_size()
+@@ -421,7 +438,7 @@
+ 	var definition: Buildings.Definition = Buildings.DEFINITIONS[kind]
+ 	var cost := definition.construction_cost[&"plank"]
+ 	if _sandbox:
+-		draw_set_transform(Vector2(0, 52))
++		draw_set_transform(Vector2(58, 52))
+ 	draw_rect(Rect2(Vector2(12, 12), $Legend.size), Color("16232ef5"))
+ 	_label(Vector2(26, 38), tr("%s   ·   Deski: %d   ·   Plany: %d") % [tr(definition.name_key), cost, world.buildings.size()], GOLD)
+ 	var controls := tr("Kliknij miejsce na mapie. Obrót i anulowanie znajdziesz po lewej.") if _sandbox else tr("Tab  Zmień     R  Obróć     LPM  Zatwierdź     Esc  Wyjdź")
+diff --git a/marchia/scenes/main/sandbox.tscn b/marchia/scenes/main/sandbox.tscn
+--- a/marchia/scenes/main/sandbox.tscn
++++ b/marchia/scenes/main/sandbox.tscn
+@@ -3,6 +3,7 @@
+ [ext_resource type="PackedScene" path="res://scenes/main/main.tscn" id="1_base"]
+ [ext_resource type="Script" path="res://scripts/presentation/settlement_bar.gd" id="2_bar"]
+ [ext_resource type="Script" path="res://scripts/presentation/forest_view.gd" id="3_forest"]
++[ext_resource type="Script" path="res://scripts/presentation/city_management_ui.gd" id="4_city"]
+ 
+ [node name="Sandbox" instance=ExtResource("1_base")]
+ 
+@@ -18,6 +19,12 @@
+ [node name="Panel" parent="HUD" index="0"]
+ visible = false
+ 
++[node name="SquadPanel" parent="HUD" index="2"]
++offset_left = 70.0
++offset_top = 64.0
++offset_right = 334.0
++offset_bottom = 64.0
++
+ [node name="SettlementBar" type="PanelContainer" parent="HUD"]
+ z_index = 8
+ anchor_right = 1.0
+@@ -28,5 +35,12 @@
+ mouse_force_pass_scroll_events = false
+ script = ExtResource("2_bar")
+ 
++[node name="CityManagement" type="Control" parent="HUD"]
++z_index = 10
++anchor_right = 1.0
++anchor_bottom = 1.0
++mouse_filter = 2
++script = ExtResource("4_city")
++
+ [node name="Forest" type="Node3D" parent="."]
+ script = ExtResource("3_forest")
+diff --git a/marchia/tests/main_tests.gd b/marchia/tests/main_tests.gd
+--- a/marchia/tests/main_tests.gd
++++ b/marchia/tests/main_tests.gd
+@@ -24,13 +24,24 @@
+ 	if s.navigation.is_walkable(s.navigation.cell_to_world(s.forest_cells.position)) or plans.active:
+ 		return "Forest or build mode incorrect."
+ 	Buttons._click(bar._speeds[0])
+-	Buttons._click(plans._build)
++	const CityUI := preload("res://scripts/presentation/city_management_ui.gd")
++	var city: CityUI = scene.get_node("HUD/CityManagement")
++	Buttons._click(city.menu_buttons[&"build"])
+ 	await tree.process_frame
+ 	await tree.process_frame
++	var seen := {}
++	var item := city.table.get_root().get_first_child()
++	while item != null:
++		var kind: StringName = item.get_metadata(0)
++		seen[kind] = true
++		if kind == &"logging_camp":
++			item.select(0)
++		item = item.get_next()
+ 	for kind in s.buildings.DEFINITIONS:
+-		if not plans._catalog.get_node(String(kind)).is_visible_in_tree():
++		if not seen.has(kind):
+ 			return "Missing building " + kind
+-	Buttons._click(plans._catalog.get_node("logging_camp"))
++	city._update_build_button()
++	Buttons._click(city.build_button)
+ 	await tree.process_frame
+ 	await tree.process_frame
+ 	Buttons._click(plans._rotate_button)
+diff --git a/marchia/tests/run_tests.gd b/marchia/tests/run_tests.gd
+--- a/marchia/tests/run_tests.gd
++++ b/marchia/tests/run_tests.gd
+@@ -25,6 +25,7 @@
+ const FormationTests = preload("res://tests/formation_tests.gd")
+ const StanceTests = preload("res://tests/stance_tests.gd")
+ const PanelTests = preload("res://tests/squad_panel_tests.gd")
++const CityTests = preload("res://tests/city_management_tests.gd")
+ const TEST_SEED := 42
+ 
+ 
+@@ -38,6 +39,7 @@
+ func _tests() -> Array[Callable]:
+ 	var tests := _main_tests()
+ 	tests.append(MainTests.sandbox)
++	tests.append_array([CityTests.views, CityTests.projections])
+ 	tests.append_array([CameraTests.movement, CameraTests.zoom, CameraTests.picking])
+ 	tests.append_array([SessionTests.registry, SessionTests.invalid_data,
+ 		SessionTests.reconstruction, SessionTests.reset_session])
+@@ -94,7 +96,7 @@
+ 		var main_path: String = ProjectSettings.get_setting("application/run/main_scene", "")
+ 		# Existing component tests use the three-resident fixture. Smoke and sandbox
+ 		# tests exercise the actual F5 scene configured in project.godot.
+-		if test not in _main_tests() and test != MainTests.sandbox:
++		if test not in _main_tests() and test != MainTests.sandbox and test != CityTests.views:
+ 			main_path = "res://scenes/main/main.tscn"
+ 		if main_path.is_empty() or change_scene_to_file(main_path) != OK:
+ 			push_error("Cannot load scene: " + main_path)
+diff --git a/marchia/scripts/presentation/city_management_model.gd b/marchia/scripts/presentation/city_management_model.gd
+new file mode 100644
+--- /dev/null
++++ b/marchia/scripts/presentation/city_management_model.gd
+@@ -0,0 +1,178 @@
++extends RefCounted
++## Read-only city projections. The prototype has one player settlement.
++
++const Session := preload("res://scripts/core/game_session.gd")
++const State := Session.State
++const Buildings := Session.Buildings
++const Inventory := Session.Inventory
++const Production := Session.Production
++const CATEGORIES := {
++	&"hut": &"housing", &"warehouse": &"storage", &"granary": &"storage",
++	&"logging_camp": &"extraction", &"mine": &"extraction", &"well": &"infrastructure",
++	&"field": &"production", &"mill": &"production", &"bakery": &"production",
++	&"sawmill": &"production", &"charcoal_kiln": &"production", &"smelter": &"production",
++	&"forge": &"production",
++}
++
++var session: Session
++
++
++func _init(source: Session) -> void:
++	session = source
++
++
++func residents(role: StringName = &"all", housing: StringName = &"all") -> Array[Dictionary]:
++	var rows: Array[Dictionary] = []
++	var world := session.world
++	var ids := world.character_ids()
++	ids.sort()
++	for id in ids:
++		var unit := world.character(id)
++		if not unit.alive or unit.owner_id != State.PLAYER_ID:
++			continue
++		var home: State.BuildingState = world.buildings.get(unit.home_id)
++		var housed := home != null and home.owner_id == State.PLAYER_ID
++		if role != &"all" and unit.profession_id != role:
++			continue
++		if (housing == &"housed" and not housed) or (housing == &"homeless" and housed):
++			continue
++		rows.append({"id": id, "role": unit.profession_id, "female": unit.is_female,
++			"home": unit.home_id if housed else 0})
++	return rows
++
++
++func catalog(category: StringName = &"all") -> Array[Dictionary]:
++	var rows: Array[Dictionary] = []
++	for id: StringName in Buildings.DEFINITIONS:
++		var use: StringName = CATEGORIES.get(id, &"other")
++		if category != &"all" and category != use:
++			continue
++		var definition: Buildings.Definition = Buildings.DEFINITIONS[id]
++		rows.append({"id": id, "category": use, "name": definition.name_key,
++			"cost": definition.construction_cost.duplicate()})
++	return rows
++
++
++func _player_inventories() -> Dictionary:
++	var ids := {}
++	var world := session.world
++	if world.warehouse_id:
++		ids[world.warehouse_id] = true
++	for sites: Dictionary in [world.buildings, world.salvage_sites]:
++		for site: State.BuildingState in sites.values():
++			if site.owner_id != State.PLAYER_ID:
++				continue
++			for id: int in [site.input_inventory_id, site.output_inventory_id, site.saved_input, site.saved_output]:
++				if id and world.inventory(id) != null:
++					ids[id] = true
++	for id in world.character_ids():
++		var unit := world.character(id)
++		if unit.owner_id == State.PLAYER_ID and unit.inventory_id:
++			ids[unit.inventory_id] = true
++	return ids
++
++
++func goods() -> Array[Dictionary]:
++	var rows: Array[Dictionary] = []
++	var totals := {}
++	var world := session.world
++	# Physical stacks only: a reservation is not a second copy of an item.
++	# Loaded deliveries already reside in a backpack; never add JobState.amount.
++	for id: int in _player_inventories():
++		var store := world.inventory(id)
++		if store == null:
++			continue
++		for item in store.stacks:
++			totals[item] = int(totals.get(item, 0)) + store.stacks[item]
++	for id in world.character_ids():
++		var unit := world.character(id)
++		if unit.owner_id == State.PLAYER_ID:
++			for item: StringName in unit.equipment.values():
++				totals[item] = int(totals.get(item, 0)) + 1
++	for item: Inventory.Item in Inventory.ITEMS:
++		rows.append({"id": item.id, "category": item.category, "amount": int(totals.get(item.id, 0))})
++	return rows
++
++
++func _store_row(id: int, site_id: int, kind: StringName) -> Dictionary:
++	var store := session.world.inventory(id)
++	if store == null:
++		return {}
++	return {"id": id, "site": site_id, "kind": kind, "used": store.used_capacity,
++		"capacity": store.capacity, "reserved": store.reserved_in_capacity,
++		"fill": 100.0 * store.used_capacity / store.capacity if store.capacity > 0 else -1.0,
++		"stocks": store.stacks.duplicate()}
++
++
++func stores() -> Array[Dictionary]:
++	var rows: Array[Dictionary] = []
++	var depot := _store_row(session.world.warehouse_id, 0, &"depot")
++	if not depot.is_empty():
++		rows.append(depot)
++	var ids := session.world.buildings.keys()
++	ids.sort()
++	for id in ids:
++		var site: State.BuildingState = session.world.buildings[id]
++		if site.owner_id != State.PLAYER_ID or site.def_id not in [&"warehouse", &"granary"]:
++			continue
++		if site.stage != &"operational" and not site.saved_input:
++			continue
++		var row := _store_row(site.saved_input if site.saved_input else site.input_inventory_id, id, site.def_id)
++		if not row.is_empty():
++			rows.append(row)
++	return rows
++
++
++func _is_producer(kind: StringName) -> bool:
++	for recipe: Production.Recipe in Production.RECIPES.values():
++		if recipe.building_tags.has(kind):
++			return true
++	return false
++
++
++func production_status(site: State.BuildingState) -> Array[StringName]:
++	var statuses: Array[StringName] = []
++	if site.stage != &"operational":
++		statuses.append(&"upgrading" if site.saved_input else &"construction")
++		return statuses
++	var recipe := session.production.recipe_for(site.id)
++	if recipe == null:
++		return [&"no_recipe"]
++	if site.production_paused:
++		return [&"production_paused"]
++	var cycle: State.JobState = session.world.jobs.get(site.cycle_id)
++	if cycle != null:
++		# Its own reservations must not be interpreted as missing ingredients.
++		return [&"working" if cycle.phase == &"working" else &"approaching"]
++	var assigned: Dictionary = session.world.assigned_workers.get(site.id, {})
++	var qualified := false
++	for id: int in assigned:
++		var worker := session.world.character(id)
++		if worker != null and worker.alive and worker.owner_id == site.owner_id \
++				and worker.assignment == site.id and recipe.accepts(worker.profession_id):
++			qualified = true
++			break
++	if not qualified:
++		statuses.append(&"no_worker")
++	# The production service owns the blocking rules and their priority.
++	var reason := session.production.readiness(site, recipe)
++	if reason != &"accepted":
++		statuses.append(reason)
++	elif qualified:
++		statuses.append(&"waiting")
++	return statuses
++
++
++func production() -> Array[Dictionary]:
++	var rows: Array[Dictionary] = []
++	var ids := session.world.buildings.keys()
++	ids.sort()
++	for id in ids:
++		var site: State.BuildingState = session.world.buildings[id]
++		if site.owner_id != State.PLAYER_ID or not _is_producer(site.def_id):
++			continue
++		var input := _store_row(site.saved_input if site.saved_input else site.input_inventory_id, id, site.def_id)
++		var output := _store_row(site.saved_output if site.saved_output else site.output_inventory_id, id, site.def_id)
++		rows.append({"id": id, "kind": site.def_id, "input": input, "output": output,
++			"statuses": production_status(site)})
++	return rows
+diff --git a/marchia/scripts/presentation/city_management_ui.gd b/marchia/scripts/presentation/city_management_ui.gd
+new file mode 100644
+--- /dev/null
++++ b/marchia/scripts/presentation/city_management_ui.gd
+@@ -0,0 +1,407 @@
++extends Control
++
++const Model := preload("res://scripts/presentation/city_management_model.gd")
++const Selection := preload("res://scripts/presentation/selection.gd")
++const Plans := preload("res://scenes/debug/building_plans.gd")
++const Work := preload("res://scripts/presentation/work_panel.gd")
++const CATEGORY_NAMES := {&"housing": "Mieszkalne", &"storage": "Magazynowe",
++	&"extraction": "Wydobywcze", &"production": "Produkcyjne", &"infrastructure": "Infrastruktura",
++	&"other": "Pozostałe", &"material": "Materiały i zapasy", &"equipment": "Wyposażenie"}
++const STATUS_NAMES := {&"no_worker": "Brak pracownika", &"output_full": "Brak miejsca w magazynie",
++	&"no_input": "Brak surowców", &"depleted": "Brak surowców (wyczerpane źródło)",
++	&"source_busy": "Źródło zarezerwowane", &"target_reached": "Osiągnięto docelowy zapas",
++	&"production_paused": "Produkcja wstrzymana", &"working": "Produkcja aktywna",
++	&"approaching": "Pracownik w drodze", &"waiting": "Oczekiwanie na pracownika",
++	&"construction": "W budowie", &"upgrading": "Modernizacja", &"no_recipe": "Brak receptury",
++	&"invalid_target": "Nieprawidłowy magazyn", &"occupied": "Cykl zajęty"}
++const MODE_NAMES := {&"population": "Spis ludności", &"build": "Menu budowy", &"goods": "Spis towarów"}
++const ICONS := {
++	&"population": '<circle cx="8" cy="7" r="3"/><circle cx="17" cy="8" r="2.5"/><path d="M2 20v-3a6 6 0 0 1 12 0v3M15 13a5 5 0 0 1 7 5v2"/>',
++	&"build": '<path d="M2 11L12 3l10 8M5 10v11h14V10M10 21v-7h4v7"/>',
++	&"goods": '<path d="M3 7l9-4 9 4v12l-9 3-9-3zM3 7l9 4 9-4M12 11v11M7 5l9 4"/>'}
++
++@onready var selection: Selection = $"../Selection"
++@onready var plans: Plans = $"../Plans"
++var model: Model
++var mode: StringName = &""
++var goods_tab := 0
++var menu_buttons: Dictionary[StringName, Button] = {}
++var window := PanelContainer.new()
++var title := Label.new()
++var tabs := HBoxContainer.new()
++var filters := HBoxContainer.new()
++var notice := Label.new()
++var table := Tree.new()
++var build_button := Button.new()
++var role_filter: OptionButton
++var housing_filter: OptionButton
++var age_filter: OptionButton
++var skill_filter: OptionButton
++var category_filter: OptionButton
++var sort_filter: OptionButton
++var search_filter: LineEdit
++var _last_rows: Array[Dictionary] = []
++var _refresh_elapsed := 0.0
++
++
++func _ready() -> void:
++	model = Model.new(selection.session)
++	mouse_filter = Control.MOUSE_FILTER_IGNORE
++	var rail := PanelContainer.new()
++	rail.name = "CityMenuRail"
++	add_child(rail)
++	rail.position = Vector2(12, 64)
++	_style(rail)
++	var buttons := VBoxContainer.new()
++	rail.add_child(buttons)
++	for id: StringName in MODE_NAMES:
++		var button := Button.new()
++		button.name = String(id)
++		button.custom_minimum_size = Vector2(40, 40)
++		button.icon = _icon(id)
++		button.tooltip_text = tr(MODE_NAMES[id])
++		button.toggle_mode = true
++		button.focus_mode = Control.FOCUS_NONE
++		button.pressed.connect(_open.bind(id))
++		buttons.add_child(button)
++		menu_buttons[id] = button
++	_guard(rail)
++
++	window.name = "CityMenuWindow"
++	add_child(window)
++	window.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
++	window.offset_left = 70
++	window.offset_top = 64
++	window.offset_right = -12
++	window.offset_bottom = -205
++	_style(window)
++	var body := VBoxContainer.new()
++	window.add_child(body)
++	var header := HBoxContainer.new()
++	body.add_child(header)
++	title.size_flags_horizontal = Control.SIZE_EXPAND_FILL
++	title.add_theme_font_size_override("font_size", 19)
++	header.add_child(title)
++	var close := Button.new()
++	close.text = "×"
++	close.tooltip_text = tr("Zamknij")
++	close.focus_mode = Control.FOCUS_NONE
++	close.pressed.connect(_close)
++	header.add_child(close)
++	body.add_child(tabs)
++	for caption: String in ["Towary", "Magazyny", "Produkcja"]:
++		var button := Button.new()
++		button.text = tr(caption)
++		button.toggle_mode = true
++		button.focus_mode = Control.FOCUS_NONE
++		button.pressed.connect(_switch_goods.bind(tabs.get_child_count()))
++		tabs.add_child(button)
++	body.add_child(filters)
++	notice.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
++	body.add_child(notice)
++	table.name = "CityTable"
++	table.hide_root = true
++	table.column_titles_visible = true
++	table.select_mode = Tree.SELECT_ROW
++	table.size_flags_vertical = Control.SIZE_EXPAND_FILL
++	table.item_selected.connect(_update_build_button)
++	table.item_activated.connect(_activate_row)
++	body.add_child(table)
++	build_button.text = tr("Wybierz budynek")
++	build_button.focus_mode = Control.FOCUS_NONE
++	build_button.pressed.connect(_activate_row)
++	body.add_child(build_button)
++	_guard(window)
++	selection.session.world_reset.connect(_close)
++	_close()
++
++
++func _style(panel: PanelContainer) -> void:
++	var style := StyleBoxFlat.new()
++	style.bg_color = Color("14212cf5")
++	style.border_color = Color("92764d")
++	style.set_border_width_all(1)
++	style.set_corner_radius_all(7)
++	style.set_content_margin_all(7)
++	panel.add_theme_stylebox_override("panel", style)
++
++
++func _icon(id: StringName) -> Texture2D:
++	var svg := '<svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="#ffda91" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round">%s</svg>' % ICONS[id]
++	var image := Image.new()
++	if image.load_svg_from_string(svg) != OK:
++		return null
++	return ImageTexture.create_from_image(image)
++
++
++func _guard(control: Control) -> void:
++	control.mouse_force_pass_scroll_events = false
++	control.gui_input.connect(selection.on_panel_input)
++	for child in control.get_children():
++		if child is Control:
++			_guard(child)
++
++
++func _open(id: StringName) -> void:
++	if mode == id:
++		_close()
++		return
++	if plans.active:
++		plans.cancel_placement()
++	mode = id
++	for key in menu_buttons:
++		menu_buttons[key].set_pressed_no_signal(key == mode)
++	window.show()
++	_configure()
++
++
++func _close() -> void:
++	mode = &""
++	window.hide()
++	for button in menu_buttons.values():
++		button.set_pressed_no_signal(false)
++	_last_rows.clear()
++
++
++func _unhandled_input(event: InputEvent) -> void:
++	if window.visible and event is InputEventKey and event.pressed and not event.echo and event.keycode == KEY_ESCAPE:
++		_close()
++		get_viewport().set_input_as_handled()
++
++
++func _switch_goods(index: int) -> void:
++	if mode != &"goods" or goods_tab == index:
++		return
++	goods_tab = index
++	_configure()
++
++
++func _option(caption: String, choices: Dictionary) -> OptionButton:
++	var option := OptionButton.new()
++	option.tooltip_text = tr(caption)
++	option.focus_mode = Control.FOCUS_NONE
++	for key in choices:
++		option.add_item(tr(choices[key]))
++		option.set_item_metadata(option.item_count - 1, key)
++	option.select(0)
++	option.item_selected.connect(_filter_changed)
++	filters.add_child(option)
++	_guard(option)
++	return option
++
++
++func _filter_changed(_index: int) -> void:
++	_refresh(true)
++
++
++func _value(option: OptionButton) -> StringName:
++	return StringName(option.get_selected_metadata()) if option.selected >= 0 else &"all"
++
++
++func _columns(captions: Array[String], ratios: Array[int]) -> void:
++	table.clear()
++	table.columns = captions.size()
++	for col in captions.size():
++		table.set_column_title(col, tr(captions[col]))
++		table.set_column_expand(col, true)
++		table.set_column_expand_ratio(col, ratios[col])
++
++
++func _configure() -> void:
++	for child in filters.get_children():
++		filters.remove_child(child)
++		child.queue_free()
++	title.text = tr(MODE_NAMES[mode])
++	tabs.visible = mode == &"goods"
++	for index in tabs.get_child_count():
++		var button := tabs.get_child(index) as Button
++		button.set_pressed_no_signal(index == goods_tab)
++	build_button.visible = mode == &"build"
++	notice.text = ""
++	match mode:
++		&"population":
++			var roles := {&"all": "Wszystkie zawody", &"": "Bez profesji"}
++			roles.merge(Work.ROLES)
++			role_filter = _option("Profesja", roles)
++			housing_filter = _option("Zamieszkanie", {&"all": "Każde zamieszkanie", &"housed": "Z domem", &"homeless": "Bez domu"})
++			age_filter = _option("Wiek", {&"all": "Wiek — brak danych"})
++			age_filter.disabled = true
++			skill_filter = _option("Umiejętności", {&"all": "Umiejętności — brak danych"})
++			skill_filter.disabled = true
++			notice.text = tr("Wiek i umiejętności: brak danych w obecnym modelu postaci.")
++			_columns(["Mieszkaniec", "Wiek", "Profesja", "Umiejętności", "Zamieszkanie"], [2, 1, 2, 2, 2])
++		&"build":
++			category_filter = _option("Przeznaczenie", {&"all": "Wszystkie budynki", &"housing": CATEGORY_NAMES[&"housing"],
++				&"production": CATEGORY_NAMES[&"production"], &"extraction": CATEGORY_NAMES[&"extraction"],
++				&"storage": CATEGORY_NAMES[&"storage"], &"infrastructure": CATEGORY_NAMES[&"infrastructure"],
++				&"other": CATEGORY_NAMES[&"other"]})
++			_columns(["Budynek", "Przeznaczenie", "Koszt budowy"], [3, 2, 3])
++		&"goods":
++			match goods_tab:
++				0:
++					search_filter = LineEdit.new()
++					search_filter.placeholder_text = tr("Szukaj towaru…")
++					search_filter.size_flags_horizontal = Control.SIZE_EXPAND_FILL
++					search_filter.text_changed.connect(_search_changed)
++					filters.add_child(search_filter)
++					_guard(search_filter)
++					category_filter = _option("Kategoria towaru", {&"all": "Wszystkie towary", &"material": CATEGORY_NAMES[&"material"], &"equipment": CATEGORY_NAMES[&"equipment"]})
++					sort_filter = _option("Sortowanie", {&"name_asc": "Nazwa A–Z", &"name_desc": "Nazwa Z–A", &"amount_desc": "Ilość ↓", &"amount_asc": "Ilość ↑"})
++					notice.text = tr("Zapasy gracza: magazyny, budowy, plecaki, wyposażenie i odzysk budowlany. Rezerwacje nie są doliczane.")
++					_columns(["Towar", "Kategoria", "Ilość"], [3, 2, 1])
++				1:
++					notice.text = tr("Magazyn startowy, magazyny i spichlerze. Rezerwacja miejsca pokazana oddzielnie.")
++					_columns(["Magazyn", "Zapełnienie", "Miejsce w rezerwacji", "Towar", "Ilość"], [3, 2, 2, 3, 1])
++				2:
++					notice.text = tr("Stan produkcji i fizyczne zapasy wejściowe oraz wyjściowe.")
++					_columns(["Budynek", "Surowce / wejście", "Produkty / wyjście", "Stan produkcji"], [2, 2, 2, 4])
++	filters.visible = filters.get_child_count() > 0
++	_refresh(true)
++
++
++func _search_changed(_value_text: String) -> void:
++	_refresh(true)
++
++
++func _item(id: StringName) -> String:
++	return tr(Work.ITEMS.get(id, String(id)))
++
++
++func _building(id: StringName) -> String:
++	var definition: Model.Buildings.Definition = Model.Buildings.DEFINITIONS.get(id)
++	return tr(definition.name_key) if definition != null else String(id)
++
++
++func _stock_text(stocks: Dictionary) -> String:
++	var cells := PackedStringArray()
++	var ids := stocks.keys()
++	ids.sort()
++	for id in ids:
++		cells.append("%s × %d" % [_item(id), stocks[id]])
++	return ", ".join(cells) if not cells.is_empty() else tr("Pusto")
++
++
++func _row(cells: Array[String], id: Variant = null) -> Dictionary:
++	return {"cells": cells, "id": id}
++
++
++func _population_rows() -> Array[Dictionary]:
++	var rows: Array[Dictionary] = []
++	for unit in model.residents(_value(role_filter), _value(housing_filter)):
++		var role: StringName = unit.role
++		var role_name := tr(Work.FEMALE_ROLES.get(role, Work.ROLES.get(role, String(role)))) if unit.female else tr(Work.ROLES.get(role, String(role)))
++		rows.append(_row([tr("Mieszkaniec #%d") % unit.id, "—", role_name if role else tr("Bez profesji"), "—",
++			"%s #%d" % [_building(&"hut"), unit.home] if unit.home else tr("Bez domu")], unit.id))
++	return rows
++
++
++func _build_rows() -> Array[Dictionary]:
++	var rows: Array[Dictionary] = []
++	for entry in model.catalog(_value(category_filter)):
++		rows.append(_row([tr(entry.name), tr(CATEGORY_NAMES[entry.category]), _stock_text(entry.cost)], entry.id))
++	return rows
++
++
++func _goods_rows() -> Array[Dictionary]:
++	var rows: Array[Dictionary] = []
++	var category := _value(category_filter)
++	var query := search_filter.text.strip_edges().to_lower()
++	var sort := _value(sort_filter)
++	var goods := model.goods()
++	goods.sort_custom(func(a: Dictionary, b: Dictionary) -> bool:
++		if sort == &"amount_desc" or sort == &"amount_asc":
++			if a.amount != b.amount:
++				return a.amount > b.amount if sort == &"amount_desc" else a.amount < b.amount
++		var left := _item(a.id).to_lower()
++		var right := _item(b.id).to_lower()
++		if left == right:
++			return String(a.id) < String(b.id)
++		return left > right if sort == &"name_desc" else left < right)
++	for entry in goods:
++		if category != &"all" and entry.category != category or not _item(entry.id).to_lower().contains(query):
++			continue
++		rows.append(_row([_item(entry.id), tr(CATEGORY_NAMES.get(entry.category, String(entry.category))), str(entry.amount)], entry.id))
++	return rows
++
++
++func _store_rows() -> Array[Dictionary]:
++	var rows: Array[Dictionary] = []
++	for entry in model.stores():
++		var label := tr("Magazyn startowy") if not entry.site else "%s #%d" % [_building(entry.kind), entry.site]
++		var fill := "%.0f%% (%d/%d)" % [entry.fill, entry.used, entry.capacity] if entry.fill >= 0 else "—"
++		var stocks: Dictionary = entry.stocks
++		if stocks.is_empty():
++			rows.append(_row([label, fill, str(entry.reserved), tr("Pusto"), "0"]))
++		else:
++			var ids := stocks.keys()
++			ids.sort()
++			for id in ids:
++				rows.append(_row([label, fill, str(entry.reserved), _item(id), str(stocks[id])]))
++	return rows
++
++
++func _production_rows() -> Array[Dictionary]:
++	var rows: Array[Dictionary] = []
++	for entry in model.production():
++		var statuses := PackedStringArray()
++		for reason: StringName in entry.statuses:
++			statuses.append(tr(STATUS_NAMES.get(reason, String(reason))))
++		var incoming: Dictionary = entry.input.get("stocks", {})
++		var outgoing: Dictionary = entry.output.get("stocks", {})
++		rows.append(_row(["%s #%d" % [_building(entry.kind), entry.id], _stock_text(incoming), _stock_text(outgoing), "; ".join(statuses)], entry.id))
++	return rows
++
++
++func _refresh(force := false) -> void:
++	if mode.is_empty():
++		return
++	var rows: Array[Dictionary] = []
++	match mode:
++		&"population": rows = _population_rows()
++		&"build": rows = _build_rows()
++		&"goods":
++			match goods_tab:
++				0: rows = _goods_rows()
++				1: rows = _store_rows()
++				2: rows = _production_rows()
++	if not force and rows == _last_rows:
++		return
++	_last_rows = rows
++	var selected := table.get_selected()
++	var previous: Variant = selected.get_metadata(0) if selected != null else null
++	table.clear()
++	var root := table.create_item()
++	for row in rows:
++		var item := table.create_item(root)
++		item.set_metadata(0, row.id)
++		for col in row.cells.size():
++			item.set_text(col, row.cells[col])
++			item.set_tooltip_text(col, row.cells[col])
++		if previous != null and row.id == previous:
++			item.select(0)
++	_update_build_button()
++
++
++func _update_build_button() -> void:
++	build_button.disabled = mode != &"build" or table.get_selected() == null
++
++
++func _activate_row() -> void:
++	var item := table.get_selected()
++	if item == null:
++		return
++	if mode == &"build":
++		if plans.begin_placement(StringName(item.get_metadata(0))):
++			_close()
++	elif mode == &"population":
++		selection.inspect_worker(int(item.get_metadata(0)))
++		_close()
++
++
++func _process(delta: float) -> void:
++	if not window.visible:
++		return
++	_refresh_elapsed += delta
++	if _refresh_elapsed >= 0.25:
++		_refresh_elapsed = 0.0
++		_refresh()
+diff --git a/marchia/tests/city_management_tests.gd b/marchia/tests/city_management_tests.gd
+new file mode 100644
+--- /dev/null
++++ b/marchia/tests/city_management_tests.gd
+@@ -0,0 +1,114 @@
++extends RefCounted
++
++const Model := preload("res://scripts/presentation/city_management_model.gd")
++const CityUI := preload("res://scripts/presentation/city_management_ui.gd")
++const Jobs := preload("res://tests/job_tests.gd")
++const Factory := preload("res://tests/production_tests.gd")
++const Buttons := preload("res://tests/squad_panel_tests.gd")
++const Gestures := preload("res://tests/selection_tests.gd")
++const Entry := Model.Inventory.Entry
++
++
++static func _amount(model: Model, id: StringName) -> int:
++	for row in model.goods():
++		if row.id == id:
++			return row.amount
++	return -1
++
++
++static func projections(scene: Node) -> String:
++	var s := Jobs._setup(scene)
++	s.set_physics_process(false)
++	var model := Model.new(s)
++	if model.residents().size() != 2 or model.residents(&"all", &"homeless").size() != 2 \
++			or not model.residents(&"farmer").is_empty() or not model.residents(&"all", &"housed").is_empty():
++		return "Resident ownership, profession or housing filter failed."
++	var housing := model.catalog(&"housing")
++	if model.catalog().size() != Model.Buildings.DEFINITIONS.size() or housing.size() != 1 \
++			or housing[0].id != &"hut" or housing[0].cost != Model.Buildings.DEFINITIONS[&"hut"].construction_cost:
++		return "Catalog differs from the building definitions."
++	if _amount(model, &"plank") != 20:
++		return "Initial depot missing from goods."
++	var inv := s.inventory
++	if inv.initialize_backpack(1, 5, {&"shield": 1}) != &"accepted":
++		return "Cannot initialize test backpack."
++	var pack := s.world.character(1).inventory_id
++	if inv.equip(1, pack, &"shield", &"off_hand") != &"accepted" or _amount(model, &"shield") != 1:
++		return "Equipped goods not counted exactly once."
++	var depot := s.world.warehouse_id
++	if inv.reserve_bundle(9000, [Entry.new(depot, &"plank", 1)], [Entry.new(pack, &"plank", 1)]) != &"accepted":
++		return "Cannot reserve test transfer."
++	if _amount(model, &"plank") != 20:
++		return "Reservations counted as physical stock or deducted from it."
++	if inv.transfer_reserved(depot, pack, &"plank", 1, 9000) != &"accepted" or _amount(model, &"plank") != 20:
++		return "Transferred cargo counted incorrectly."
++	var stores := model.stores()
++	var capacity := s.world.inventory(depot).capacity
++	if stores.size() != 1 or stores[0].stocks.get(&"plank", 0) != 19 \
++			or not is_equal_approx(float(stores[0].fill), 1900.0 / capacity):
++		return "Warehouse fill or physical contents incorrect."
++	var site := Factory._factory(s, &"sawmill", 9)
++	if site == null:
++		return "Cannot create production fixture."
++	var statuses := model.production_status(site)
++	if not statuses.has(&"no_worker") or not statuses.has(&"no_input"):
++		return "Missing worker or input shortage not reported."
++	if inv.add_stock(site.output_inventory_id, &"plank", 12, &"production") != &"accepted":
++		return "Cannot fill test output buffer."
++	statuses = model.production_status(site)
++	if not statuses.has(&"output_full") or not statuses.has(&"no_worker") or _amount(model, &"plank") != 32:
++		return "Full output or goods aggregation incorrect."
++	var rows := model.production()
++	if rows.size() != 1 or rows[0].id != site.id or rows[0].output.stocks.get(&"plank", 0) != 12:
++		return "Production inventory projection missing."
++	if not preload("res://tests/storage_tests.gd")._balanced(s):
++		return "Read-model queries changed the stock ledger."
++	return ""
++
++
++static func views(scene: Node) -> String:
++	var city: CityUI = scene.get_node("HUD/CityManagement")
++	var s := city.selection.session
++	s.set_physics_process(false)
++	var tree := scene.get_tree()
++	await tree.process_frame
++	await tree.process_frame
++	city.selection.inspect_worker(1)
++	Buttons._click(city.menu_buttons[&"population"])
++	await tree.process_frame
++	if not city.window.visible or city.mode != &"population" or city.table.get_root().get_child_count() != 20:
++		return "Population view did not open with twenty residents."
++	if not city.age_filter.disabled or not city.skill_filter.disabled:
++		return "Unavailable character data was presented as implemented."
++	city.housing_filter.select(1)
++	city._filter_changed(1)
++	if city.table.get_root().get_child_count() != 0:
++		return "Housing filter did not remove homeless residents."
++	Buttons._click(city.menu_buttons[&"goods"])
++	await tree.process_frame
++	city.search_filter.text = "Deski"
++	city._search_changed("Deski")
++	var item := city.table.get_root().get_first_child()
++	if city.table.get_root().get_child_count() != 1 or item == null or item.get_text(2) != "100":
++		return "Goods search did not return the initial planks."
++	city.search_filter.text = ""
++	city.sort_filter.select(2)
++	city._filter_changed(2)
++	if city.table.get_root().get_first_child().get_metadata(0) != &"plank":
++		return "Goods quantity sorting failed."
++	Buttons._click(city.tabs.get_child(1) as Button)
++	await tree.process_frame
++	item = city.table.get_root().get_first_child()
++	if city.goods_tab != 1 or item == null or not item.get_text(1).begins_with("20%"):
++		return "Warehouse tab did not show 100/500 used capacity."
++	Buttons._click(city.tabs.get_child(2) as Button)
++	await tree.process_frame
++	if city.goods_tab != 2 or city.table.get_root().get_child_count() != 0:
++		return "Production tab should be empty at sandbox start."
++	if not s.world.pending_commands.is_empty() or not s.world.buildings.is_empty() \
++			or city.selection.selected_ids() != [1] or city.plans.active:
++		return "City menu input leaked into the world."
++	Gestures._key(city.get_viewport(), KEY_ESCAPE)
++	if city.window.visible:
++		return "Escape did not close the city window."
++	return ""
+diff --git a/marchia/CITY_MANAGEMENT_UI_DESIGN.md b/marchia/CITY_MANAGEMENT_UI_DESIGN.md
+--- a/marchia/CITY_MANAGEMENT_UI_DESIGN.md
++++ b/marchia/CITY_MANAGEMENT_UI_DESIGN.md
+@@ -178,3 +178,18 @@
+ - Lista budynków produkcyjnych z zawartością magazynów i trzema wymaganymi komunikatami o problemach produkcji.
+ 
+ Dokument opisuje interfejs i jego powiązania z istniejącą logiką gry. Nie zmienia zasad profesji, budownictwa, magazynowania ani produkcji.
++
++
++## 9. Implementacja robocza — 2026-12-15
++
++Zakres przygotowany względem `9e1f93888d61d869cc6c25814057f3dbc38f6b39`; **bez potwierdzenia wykonania w Godot**.
++
++- Panel `CityManagement` w scenie F5 (`sandbox.tscn`), trzy przyciski z ikonami, jedno okno naraz; zamknięcie przez przycisk lub Esc. Otwarcie panelu kończy niezłożony podgląd planu. Menu budowy korzysta z istniejącego mechanizmu planowania; sceny debug pozostają bez zmian funkcjonalnych.
++- Lista mieszkańców: identyfikatory zamiast imion, rzeczywiste profesje i zamieszkanie. Filtry wieku i umiejętności są jawnie nieaktywne: `CharacterState` nie ma jeszcze tych danych. Nie dodano nowych mechanik postaci.
++- Katalog: klasyfikacja istniejących definicji (robocza), koszty bezpośrednio z `construction_cost`. Nie zmieniono kosztów ani receptur.
++- Towary: zapasy fizyczne gracza w magazynie startowym, magazynach budynków, buforach budowy i modernizacji, odzysku budowlanym, plecakach oraz założonym wyposażeniu. Rezerwacje nie zwiększają ani nie zmniejszają fizycznej ilości; ładunek jest już w plecaku. Punkty odzysku bez przypisanego właściciela nie są doliczane. Widok obejmuje aktualną jedną osadę gracza, nie przyszłe osady lub regiony. Kategoria to aktualna kategoria `ItemDef`.
++- Magazyny: magazyn startowy, magazyny i spichlerze (także dotychczasowe zapasy podczas modernizacji); fizyczne zapełnienie `used_capacity / capacity`, miejsce zarezerwowane osobno. Wewnętrzne bufory warsztatów pokazuje zakładka Produkcja.
++- Produkcja: wszystkie istniejące budynki, których typ jest obsługiwany przez receptury; budowa i modernizacja mają osobne statusy. Brak pracownika sprawdzany oddzielnie od pierwszej przyczyny zwróconej przez `ProductionSystem.readiness()`. Aktywna lub wstrzymana produkcja nie jest błędnie diagnozowana na podstawie jej własnych rezerwacji.
++- Odświeżanie tylko otwartego okna co 0,25 s czasu prezentacji; nie przesuwa czasu symulacji i nie zmienia stanu domeny. Wybranie rekordu mieszkańca przez dwuklik przechodzi do dolnego HUD. Pozostałe propozycje (liczniki alarmów, wszystkie jednoczesne przyczyny przestoju, przejście do budynku) nie są zatwierdzonymi wymaganiami i nie zostały wdrożone.
++
++Do walidacji: import Godot 4.8, pełny istniejący runner z dodanymi testami `CityTests.views` i `CityTests.projections`, ręczny test układu i interakcji. Nie zmieniono statusów M3-11 ani M3-12.
