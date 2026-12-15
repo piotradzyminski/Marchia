@@ -365,7 +365,7 @@ func _goods_rows() -> Array[Dictionary]:
 			return String(a.id) < String(b.id)
 		return left > right if sort == &"name_desc" else left < right)
 	for entry in goods:
-		if category != &"all" and entry.category != category or not _item(entry.id).to_lower().contains(query):
+		if category != &"all" and entry.category != category or (not query.is_empty() and not _item(entry.id).to_lower().contains(query)):
 			continue
 		rows.append(_row([_item(entry.id), tr(CATEGORY_NAMES.get(entry.category, String(entry.category))), str(entry.amount)], entry.id))
 	return rows

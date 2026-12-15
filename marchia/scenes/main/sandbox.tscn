@@ -5,16 +5,53 @@
 [ext_resource type="Script" path="res://scripts/presentation/forest_view.gd" id="3_forest"]
 [ext_resource type="Script" path="res://scripts/presentation/city_management_ui.gd" id="4_city"]
 
+[sub_resource type="StandardMaterial3D" id="SoilMaterial"]
+albedo_color = Color(0.5, 0.4, 0.29, 1)
+
+[sub_resource type="BoxMesh" id="SoilMesh"]
+material = SubResource("SoilMaterial")
+size = Vector3(36, 1.2, 32)
+
+[sub_resource type="StandardMaterial3D" id="GrassMaterial"]
+albedo_color = Color(0.39, 0.51, 0.29, 1)
+
+[sub_resource type="BoxMesh" id="GroundMesh"]
+material = SubResource("GrassMaterial")
+size = Vector3(36, 0.4, 32)
+
+[sub_resource type="BoxShape3D" id="GroundShape"]
+size = Vector3(36, 0.4, 32)
+
 [node name="Sandbox" instance=ExtResource("1_base")]
 
-[node name="GameSession" parent="." index="2"]
+[node name="Soil" parent="WorldView/Terrain" index="0"]
+mesh = SubResource("SoilMesh")
+
+[node name="Ground" parent="WorldView/Terrain" index="1"]
+mesh = SubResource("GroundMesh")
+
+[node name="CollisionShape3D" parent="WorldView/Terrain/Ground/Surface" index="0"]
+shape = SubResource("GroundShape")
+
+[node name="TallRock" parent="WorldView/Terrain" index="2"]
+mesh = null
+
+[node name="LowRock" parent="WorldView/Terrain" index="3"]
+mesh = null
+
+[node name="SmallRock" parent="WorldView/Terrain" index="4"]
+mesh = null
+
+[node name="GameSession" parent="." index="2" node_paths=PackedStringArray("obstacles")]
+map_bounds = Rect2i(-18, -16, 36, 32)
+obstacles = []
 female_spawn_indices = PackedInt32Array(3, 7, 11, 15, 19)
 initial_positions = PackedVector2Array(-8.5, -8.5, -6.5, -8.5, -4.5, -8.5, -2.5, -8.5, -0.5, -8.5, -8.5, -6.5, -6.5, -6.5, -4.5, -6.5, -2.5, -6.5, -0.5, -6.5, -3.5, 4.5, -1.5, 4.5, 0.5, 4.5, 2.5, 4.5, 4.5, 4.5, -3.5, 6.5, -1.5, 6.5, 0.5, 6.5, 2.5, 6.5, 4.5, 6.5)
 starting_depot = Vector2(-5.5, 4.5)
 starting_planks = 100
 depot_capacity = 500
 starting_trees = 64
-forest_cells = Rect2i(1, 11, 4, 4)
+forest_cells = Rect2i(7, 15, 4, 4)
 
 [node name="Panel" parent="HUD" index="0"]
 visible = false

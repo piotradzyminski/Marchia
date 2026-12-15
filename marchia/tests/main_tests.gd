@@ -17,10 +17,20 @@ static func sandbox(scene: Node) -> String:
 	if w.character_ids().size() != 20 or not w.assigned_workers.is_empty() or not w.buildings.is_empty() \
 			or s.inventory.get_available(w.warehouse_id, &"plank") != 100 or w.resource_nodes[w.forest_id].remaining != 64:
 		return "Incorrect sandbox starting stock or residents."
+	var bounds := s.ground.global_transform * s.ground.get_aabb()
+	var collision := s.ground.get_node("Surface/CollisionShape3D") as CollisionShape3D
+	if s.map_bounds.get_area() != 2 * 24 * 24 or bounds.size != Vector3(36, 0.4, 32) or collision.shape.size != bounds.size:
+		return "Sandbox terrain, collision and navigation dimensions differ."
+	if not s.obstacles.is_empty() or not s.navigation.is_walkable(Vector2(-3, -1)) or not s.navigation.is_walkable(Vector2(17.5, 15.5)):
+		return "Sandbox has obsolete obstacles or inaccessible extension."
+	var women := 0
 	for id in w.character_ids():
 		var unit := w.character(id)
+		women += int(unit.is_female)
 		if unit.profession_id or not s.navigation.is_walkable(unit.position_xz, 0.3):
 			return "Invalid spawn %d" % id
+	if women != 5:
+		return "Expected five women in sandbox."
 	if s.navigation.is_walkable(s.navigation.cell_to_world(s.forest_cells.position)) or plans.active:
 		return "Forest or build mode incorrect."
 	Buttons._click(bar._speeds[0])
@@ -47,7 +57,7 @@ static func sandbox(scene: Node) -> String:
 	Buttons._click(plans._rotate_button)
 	if plans.turns != 1:
 		return "Rotate click failed."
-	Mouse._click_cell(panel, Vector2i(6, 8))
+	Mouse._click_cell(panel, Vector2i(12, 12))
 	s.runner.step()
 	if s.runner.speed() != 0 or w.pending_commands.size() != 1 or not w.buildings.is_empty():
 		return "Active pause failed to queue plan."
@@ -60,7 +70,7 @@ static func sandbox(scene: Node) -> String:
 		return "Queued building did not appear."
 	await Mouse._select(panel, 1)
 	await Mouse.choose(panel, &"builder")
-	Mouse.right_click(panel, Vector2i(6, 8))
+	Mouse.right_click(panel, Vector2i(12, 12))
 	for tick in 2400:
 		s.runner.step()
 	var camp: GameSession.State.BuildingState = w.buildings.values()[0]

@@ -3,7 +3,7 @@ extends RefCounted
 const Jobs := preload("res://tests/job_tests.gd")
 const Food := preload("res://tests/food_chain_tests.gd")
 const Storage := preload("res://tests/storage_tests.gd")
-const Panel := preload("res://scripts/presentation/character_work_panel.gd")
+const WorkPanel := preload("res://scripts/presentation/character_work_panel.gd")
 const Session := Jobs.Session
 const State := Session.State
 const Entry := Session.Inventory.Entry
@@ -50,7 +50,7 @@ static func upgrade_capacity(scene: Node) -> String:
 		if not s.create_character(Vector2(3.5 + index, 9.5)):
 			return "Cannot create extra residents."
 	Jobs._advance(s, 30)
-	var panel: Panel = scene.get_node("HUD/WorkPanel")
+	var panel: WorkPanel = scene.get_node("HUD/WorkPanel")
 	panel.selection.building_id = hut.id
 	await scene.get_tree().process_frame
 	await scene.get_tree().process_frame

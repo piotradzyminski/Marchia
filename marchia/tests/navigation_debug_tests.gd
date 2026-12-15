@@ -3,7 +3,7 @@ extends RefCounted
 const Jobs := preload("res://tests/job_tests.gd")
 const Food := preload("res://tests/food_chain_tests.gd")
 const Buttons := preload("res://tests/squad_panel_tests.gd")
-const Panel := preload("res://scripts/presentation/character_work_panel.gd")
+const WorkPanel := preload("res://scripts/presentation/character_work_panel.gd")
 const City := preload("res://scripts/presentation/city_management_ui.gd")
 const Selection := preload("res://scripts/presentation/selection.gd")
 const Session := Jobs.Session
@@ -39,7 +39,7 @@ static func resident_navigation(scene: Node) -> String:
 	if unit.home_id != hut.id:
 		return "Missing home assignment."
 	s.runner.set_speed(0)
-	var panel: Panel = scene.get_node("HUD/WorkPanel")
+	var panel: WorkPanel = scene.get_node("HUD/WorkPanel")
 	var selection := panel.selection
 	var zoom := selection.rig.camera.size
 	var tick := s.world.tick
@@ -83,7 +83,7 @@ static func worker_navigation(scene: Node) -> String:
 	if unit.assignment != field.id:
 		return "Worker assignment failed."
 	s.runner.set_speed(0)
-	var panel: Panel = scene.get_node("HUD/WorkPanel")
+	var panel: WorkPanel = scene.get_node("HUD/WorkPanel")
 	var selection := panel.selection
 	var zoom := selection.rig.camera.size
 	var active_job := unit.active_job_id
