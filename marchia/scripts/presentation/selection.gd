@@ -13,6 +13,8 @@ var building_id := 0
 var active_id := 0
 var _selected: Array[int] = []
 var _groups: Dictionary[int, Array] = {}
+# Player-curated navigation list, not a military squad or a service assignment.
+var _party_ids: Array[int] = []
 var _dragging := false
 var _double_click := false
 var _start: Vector2
@@ -31,6 +33,7 @@ func _reset() -> void:
 	active_id = 0
 	_selected.clear()
 	_groups.clear()
+	_party_ids.clear()
 	_last_group = 0
 	_cancel_drag()
 
@@ -45,12 +48,47 @@ func on_panel_input(event: InputEvent) -> void:
 		_cancel_drag()
 
 
-func _eligible(id: int) -> bool:
+func _is_player_citizen(id: int) -> bool:
 	var unit := session.world.character(id)
-	if unit == null or not unit.alive or unit.owner_id != Session.State.PLAYER_ID:
+	return unit != null and unit.alive and unit.owner_id == Session.State.PLAYER_ID
+
+
+func _eligible(id: int) -> bool:
+	if not _is_player_citizen(id):
 		return false
 	var view := session.world_view.unit_view(id)
 	return is_instance_valid(view) and view.is_visible_in_tree()
+
+
+# Like control groups, party membership is presentation state. No job/role/order changes.
+# Return a copy and filter by citizenship, not camera/view visibility.
+func party_ids() -> Array[int]:
+	return _party_ids.filter(_is_player_citizen)
+
+
+func set_party_member(id: int, included: bool) -> bool:
+	if included:
+		if not _is_player_citizen(id) or _party_ids.has(id):
+			return false
+		_party_ids.append(id)
+		return true
+	if not _party_ids.has(id):
+		return false
+	_party_ids.erase(id)
+	return true
+
+
+func select_party() -> bool:
+	var ids := party_ids().filter(_eligible)
+	if ids.is_empty():
+		return false
+	_cancel_drag()
+	_last_group = 0
+	building_id = 0
+	_selected.assign(ids)
+	active_id = _selected[0]
+	queue_redraw()
+	return true
 
 
 func planned_job(id: int) -> Dictionary:
@@ -132,6 +170,10 @@ func select_squad(id: int) -> void:
 
 
 func _process(_delta: float) -> void:
+	# Remove dead, deleted or no-longer-owned citizens even with the window closed.
+	for i in range(_party_ids.size() - 1, -1, -1):
+		if not _is_player_citizen(_party_ids[i]):
+			_party_ids.remove_at(i)
 	if building_id:
 		if building_id != session.world.warehouse_id and not session.world.buildings.has(building_id):
 			building_id = 0

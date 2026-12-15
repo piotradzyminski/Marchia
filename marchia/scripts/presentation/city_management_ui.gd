@@ -15,22 +15,27 @@ const STATUS_NAMES := {&"no_worker": "Brak pracownika", &"output_full": "Brak mi
 	&"approaching": "Pracownik w drodze", &"waiting": "Oczekiwanie na pracownika",
 	&"construction": "W budowie", &"upgrading": "Modernizacja", &"no_recipe": "Brak receptury",
 	&"invalid_target": "Nieprawidłowy magazyn", &"occupied": "Cykl zajęty"}
-const MODE_NAMES := {&"population": "Spis ludności", &"build": "Menu budowy", &"goods": "Spis towarów"}
+const MODE_NAMES := {&"population": "Spis ludności", &"build": "Menu budowy", &"goods": "Spis towarów", &"party": "Drużyna"}
+const PARTY_CHECK_COLUMN := 5
 const ICONS := {
 	&"population": '<circle cx="8" cy="7" r="3"/><circle cx="17" cy="8" r="2.5"/><path d="M2 20v-3a6 6 0 0 1 12 0v3M15 13a5 5 0 0 1 7 5v2"/>',
 	&"build": '<path d="M2 11L12 3l10 8M5 10v11h14V10M10 21v-7h4v7"/>',
-	&"goods": '<path d="M3 7l9-4 9 4v12l-9 3-9-3zM3 7l9 4 9-4M12 11v11M7 5l9 4"/>'}
+	&"goods": '<path d="M3 7l9-4 9 4v12l-9 3-9-3zM3 7l9 4 9-4M12 11v11M7 5l9 4"/>',
+	&"party": '<path d="M6 3h12v18l-6-4-6 4zM12 6v7M8.5 9.5h7"/>'}
 
 @onready var selection: Selection = $"../Selection"
 @onready var plans: Plans = $"../Plans"
 var model: Model
 var mode: StringName = &""
 var goods_tab := 0
+var party_tab := 0 # 0 = marked citizens, 1 = all citizens
 var menu_buttons: Dictionary[StringName, Button] = {}
 var debug_checkbox := CheckBox.new()
 var window := PanelContainer.new()
 var title := Label.new()
 var tabs := HBoxContainer.new()
+var party_tabs := HBoxContainer.new()
+var select_party_button := Button.new()
 var filters := HBoxContainer.new()
 var notice := Label.new()
 var table := Tree.new()
@@ -114,6 +119,15 @@ func _ready() -> void:
 		button.focus_mode = Control.FOCUS_NONE
 		button.pressed.connect(_switch_goods.bind(tabs.get_child_count()))
 		tabs.add_child(button)
+	party_tabs.name = "PartyTabs"
+	body.add_child(party_tabs)
+	for caption: String in ["Drużyna", "Obywatele"]:
+		var button := Button.new()
+		button.text = tr(caption)
+		button.toggle_mode = true
+		button.focus_mode = Control.FOCUS_NONE
+		button.pressed.connect(_switch_party.bind(party_tabs.get_child_count()))
+		party_tabs.add_child(button)
 	body.add_child(filters)
 	notice.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	body.add_child(notice)
@@ -124,11 +138,18 @@ func _ready() -> void:
 	table.size_flags_vertical = Control.SIZE_EXPAND_FILL
 	table.item_selected.connect(_update_build_button)
 	table.item_activated.connect(_activate_row)
+	table.item_mouse_selected.connect(_party_row_clicked)
+	table.item_edited.connect(_party_member_edited)
 	body.add_child(table)
 	build_button.text = tr("Wybierz budynek")
 	build_button.focus_mode = Control.FOCUS_NONE
 	build_button.pressed.connect(_activate_row)
 	body.add_child(build_button)
+	select_party_button.name = "SelectParty"
+	select_party_button.text = tr("Zaznacz drużynę")
+	select_party_button.focus_mode = Control.FOCUS_NONE
+	select_party_button.pressed.connect(_select_party)
+	body.add_child(select_party_button)
 	_guard(window)
 	selection.session.world_reset.connect(_close)
 	_close()
@@ -194,6 +215,38 @@ func _switch_goods(index: int) -> void:
 	_configure()
 
 
+func _switch_party(index: int) -> void:
+	if mode != &"party" or party_tab == index:
+		return
+	party_tab = index
+	_configure()
+
+
+func _select_party() -> void:
+	if mode == &"party" and selection.select_party():
+		_close()
+
+
+func _party_row_clicked(position: Vector2, mouse_button_index: int) -> void:
+	# Checkbox clicks only edit membership; the name is the navigation target.
+	if mode != &"party" or mouse_button_index != MOUSE_BUTTON_LEFT or table.get_column_at_position(position) != 0:
+		return
+	var item := table.get_item_at_position(position)
+	if item != null and selection.focus_worker(int(item.get_metadata(0))):
+		_close()
+
+
+func _party_member_edited() -> void:
+	if mode != &"party" or table.get_edited_column() != PARTY_CHECK_COLUMN:
+		return
+	var item := table.get_edited()
+	if item == null:
+		return
+	selection.set_party_member(int(item.get_metadata(0)), item.is_checked(PARTY_CHECK_COLUMN))
+	# Rebuilding the Tree inside its edit signal can invalidate the edited item.
+	_refresh.call_deferred(true)
+
+
 func _option(caption: String, choices: Dictionary) -> OptionButton:
 	var option := OptionButton.new()
 	option.tooltip_text = tr(caption)
@@ -236,6 +289,11 @@ func _configure() -> void:
 	for index in tabs.get_child_count():
 		var button := tabs.get_child(index) as Button
 		button.set_pressed_no_signal(index == goods_tab)
+	party_tabs.visible = mode == &"party"
+	for index in party_tabs.get_child_count():
+		var button := party_tabs.get_child(index) as Button
+		button.set_pressed_no_signal(index == party_tab)
+	select_party_button.visible = mode == &"party"
 	build_button.visible = mode == &"build"
 	notice.text = ""
 	match mode:
@@ -258,6 +316,8 @@ func _configure() -> void:
 			skill_min_filter.disabled = true
 			notice.text = tr("Umiejętności niezależne od profesji. Wiek: brak danych; EXP za pracę w kolejnym etapie.")
 			_columns(["Mieszkaniec", "Wiek", "Profesja", "Umiejętności", "Zamieszkanie"], [2, 1, 2, 2, 2])
+		&"party":
+			_columns(["Obywatel", "HP", "Profesja", "Wyposażenie", "Zajęcie", "W drużynie"], [3, 1, 2, 3, 4, 2])
 		&"build":
 			category_filter = _option("Przeznaczenie", {&"all": "Wszystkie budynki", &"housing": CATEGORY_NAMES[&"housing"],
 				&"production": CATEGORY_NAMES[&"production"], &"extraction": CATEGORY_NAMES[&"extraction"],
@@ -322,6 +382,34 @@ func _population_rows() -> Array[Dictionary]:
 		var role_name := tr(Work.FEMALE_ROLES.get(role, Work.ROLES.get(role, String(role)))) if unit.female else tr(Work.ROLES.get(role, String(role)))
 		rows.append(_row(["%s (#%d)" % [unit.name, unit.id], "—", role_name if role else tr("Bez profesji"), _skill_summary(unit.skills, skill),
 			"%s #%d" % [_building(&"hut"), unit.home] if unit.home else tr("Bez domu")], unit.id))
+	return rows
+
+
+func _party_rows() -> Array[Dictionary]:
+	var rows: Array[Dictionary] = []
+	var ids := selection.session.world.character_ids()
+	var members := selection.party_ids()
+	ids.sort()
+	var panel: Work = $"../WorkPanel"
+	for id: int in ids:
+		var unit := selection.session.world.character(id)
+		if not unit.alive or unit.owner_id != Model.State.PLAYER_ID:
+			continue
+		var included := members.has(id)
+		if party_tab == 0 and not included:
+			continue
+		var role: StringName = unit.profession_id
+		var role_name := tr(Work.FEMALE_ROLES.get(role, Work.ROLES.get(role, String(role)))) if unit.is_female else tr(Work.ROLES.get(role, String(role)))
+		var gear := PackedStringArray()
+		for slot: StringName in Work.SLOTS:
+			var item: StringName = unit.equipment.get(slot, &"")
+			if not item.is_empty():
+				gear.append(_item(item))
+		var row := _row([unit.character_name, "%d/%d" % [unit.health, unit.max_health()],
+			role_name if role else tr("Bez profesji"), ", ".join(gear) if not gear.is_empty() else tr("Brak"),
+			panel._status(unit), ""], id)
+		row["member"] = included
+		rows.append(row)
 	return rows
 
 
@@ -405,6 +493,13 @@ func _refresh(force := false) -> void:
 	var rows: Array[Dictionary] = []
 	match mode:
 		&"population": rows = _population_rows()
+		&"party":
+			rows = _party_rows()
+			var count := selection.party_ids().size()
+			notice.text = tr("Członkowie: %d · Kliknij imię, aby przejść do postaci. Zaznaczenie nie zmienia profesji.") % count
+			if count == 0 and party_tab == 0:
+				notice.text += "\n" + tr("Dodaj obywateli w zakładce Obywatele.")
+			select_party_button.disabled = count == 0
 		&"build": rows = _build_rows()
 		&"goods":
 			match goods_tab:
@@ -424,6 +519,11 @@ func _refresh(force := false) -> void:
 		for col in row.cells.size():
 			item.set_text(col, row.cells[col])
 			item.set_tooltip_text(col, row.cells[col])
+		if mode == &"party":
+			item.set_cell_mode(PARTY_CHECK_COLUMN, TreeItem.CELL_MODE_CHECK)
+			item.set_checked(PARTY_CHECK_COLUMN, bool(row.member))
+			item.set_editable(PARTY_CHECK_COLUMN, true)
+			item.set_tooltip_text(PARTY_CHECK_COLUMN, tr("Zmień członkostwo bez zmiany zawodu"))
 		if previous != null and row.id == previous:
 			item.select(0)
 	_update_build_button()
