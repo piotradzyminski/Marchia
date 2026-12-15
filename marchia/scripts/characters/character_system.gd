@@ -7,6 +7,7 @@ signal character_died(id: int)
 const State := preload("res://scripts/core/world_state.gd")
 const Runner := preload("res://scripts/core/simulation_runner.gd")
 const Inventory := preload("res://scripts/inventory/inventory_system.gd")
+const Skills := State.Skills
 
 var _world: State
 var _runner: Runner
@@ -47,6 +48,20 @@ func set_attribute(id: int, attribute: StringName, value: int) -> bool:
 		&"AGI": unit.agility = value
 		_: return false
 	return true
+
+
+# Domain primitive for already-earned XP (hundredths); not a player command.
+# Job events and the diminishing practice multiplier will be connected in M4-01D.
+func add_skill_xp(id: int, skill_id: StringName, earned: int) -> int:
+	var unit := _world.character(id)
+	var definition := Skills.definition(skill_id)
+	if unit == null or not unit.alive or definition == null or earned <= 0:
+		return 0
+	var current := unit.skill_experience(skill_id)
+	var applied := mini(earned, maxi(0, definition.max_xp() - current))
+	if applied > 0:
+		unit.skill_xp[skill_id] = current + applied
+	return applied
 
 
 # Return the actual HP removed. Never permit negative damage or resurrect a dead unit.

@@ -4,6 +4,7 @@ const Model := preload("res://scripts/presentation/city_management_model.gd")
 const Selection := preload("res://scripts/presentation/selection.gd")
 const Plans := preload("res://scenes/debug/building_plans.gd")
 const Work := preload("res://scripts/presentation/work_panel.gd")
+const Skills := Model.State.Skills
 const CATEGORY_NAMES := {&"housing": "Mieszkalne", &"storage": "Magazynowe",
 	&"extraction": "Wydobywcze", &"production": "Produkcyjne", &"infrastructure": "Infrastruktura",
 	&"other": "Pozostałe", &"material": "Materiały i zapasy", &"equipment": "Wyposażenie"}
@@ -37,6 +38,7 @@ var role_filter: OptionButton
 var housing_filter: OptionButton
 var age_filter: OptionButton
 var skill_filter: OptionButton
+var skill_min_filter: OptionButton
 var category_filter: OptionButton
 var sort_filter: OptionButton
 var search_filter: LineEdit
@@ -191,6 +193,8 @@ func _option(caption: String, choices: Dictionary) -> OptionButton:
 
 
 func _filter_changed(_index: int) -> void:
+	if mode == &"population":
+		skill_min_filter.disabled = _value(skill_filter) == &"all"
 	_refresh(true)
 
 
@@ -226,9 +230,17 @@ func _configure() -> void:
 			housing_filter = _option("Zamieszkanie", {&"all": "Każde zamieszkanie", &"housed": "Z domem", &"homeless": "Bez domu"})
 			age_filter = _option("Wiek", {&"all": "Wiek — brak danych"})
 			age_filter.disabled = true
-			skill_filter = _option("Umiejętności", {&"all": "Umiejętności — brak danych"})
-			skill_filter.disabled = true
-			notice.text = tr("Wiek i umiejętności: brak danych w obecnym modelu postaci.")
+			var skill_choices := {&"all": "Wszystkie umiejętności"}
+			for id: StringName in Skills.DEFINITIONS:
+				var definition := Skills.definition(id)
+				if definition != null:
+					skill_choices[id] = definition.name_key
+			skill_filter = _option("Umiejętności", skill_choices)
+			skill_min_filter = _option("Minimalna biegłość", {&"1": "Poziom ≥ 1", &"0": "Poziom ≥ 0",
+				&"10": "Poziom ≥ 10", &"25": "Poziom ≥ 25", &"50": "Poziom ≥ 50",
+				&"75": "Poziom ≥ 75", &"95": "Poziom ≥ 95", &"100": "Poziom = 100"})
+			skill_min_filter.disabled = true
+			notice.text = tr("Umiejętności niezależne od profesji. Wiek: brak danych; EXP za pracę w kolejnym etapie.")
 			_columns(["Mieszkaniec", "Wiek", "Profesja", "Umiejętności", "Zamieszkanie"], [2, 1, 2, 2, 2])
 		&"build":
 			category_filter = _option("Przeznaczenie", {&"all": "Wszystkie budynki", &"housing": CATEGORY_NAMES[&"housing"],
@@ -287,12 +299,31 @@ func _row(cells: Array[String], id: Variant = null) -> Dictionary:
 
 func _population_rows() -> Array[Dictionary]:
 	var rows: Array[Dictionary] = []
-	for unit in model.residents(_value(role_filter), _value(housing_filter)):
+	var skill := _value(skill_filter)
+	var minimum := int(String(_value(skill_min_filter)))
+	for unit in model.residents(_value(role_filter), _value(housing_filter), skill, minimum):
 		var role: StringName = unit.role
 		var role_name := tr(Work.FEMALE_ROLES.get(role, Work.ROLES.get(role, String(role)))) if unit.female else tr(Work.ROLES.get(role, String(role)))
-		rows.append(_row(["%s (#%d)" % [unit.name, unit.id], "—", role_name if role else tr("Bez profesji"), "—",
+		rows.append(_row(["%s (#%d)" % [unit.name, unit.id], "—", role_name if role else tr("Bez profesji"), _skill_summary(unit.skills, skill),
 			"%s #%d" % [_building(&"hut"), unit.home] if unit.home else tr("Bez domu")], unit.id))
 	return rows
+
+
+func _skill_summary(levels: Dictionary, selected: StringName) -> String:
+	var id := selected
+	if id == &"all":
+		id = &""
+		var best := 0
+		# Registry order breaks ties deterministically.
+		for candidate: StringName in Skills.DEFINITIONS:
+			var level: int = levels.get(candidate, 0)
+			if level > best:
+				best = level
+				id = candidate
+	var definition := Skills.definition(id)
+	if definition == null:
+		return tr("Brak biegłości")
+	return "%s %d/100" % [tr(definition.name_key), levels.get(id, 0)]
 
 
 func _build_rows() -> Array[Dictionary]:

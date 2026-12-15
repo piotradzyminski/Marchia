@@ -6,6 +6,7 @@ signal character_removing(id: int)
 const Order := preload("res://scripts/core/command.gd")
 const PLAYER_ID := 1
 const RESIDENT := preload("res://resources/characters/resident.tres")
+const Skills := preload("res://scripts/content/skill_catalog.gd")
 
 class ResourceNodeState:
 	var id: int
@@ -162,6 +163,9 @@ class CharacterState:
 			health = clampi(value, 0, max_health()) if alive else 0
 			if health == 0:
 				alive = false
+	# Canonical, sparse earned XP in hundredths. Missing skill = level 0.
+	var skill_xp: Dictionary[StringName, int] = {}
+	var general_xp := 0 # Separate RPG axis; no level/rewards yet.
 	var profession_id: StringName
 	var previous_profession_id: StringName
 	var assignment := 0
@@ -192,6 +196,12 @@ class CharacterState:
 
 	func manual_work_multiplier(weight: float) -> float:
 		return RESIDENT.manual_work_multiplier(dexterity, weight)
+
+	func skill_level(skill_id: StringName) -> int:
+		return Skills.level(skill_id, skill_xp.get(skill_id, 0))
+
+	func skill_experience(skill_id: StringName) -> int:
+		return skill_xp.get(skill_id, 0) if Skills.definition(skill_id) != null else 0
 
 	func attributes() -> Dictionary[StringName, int]:
 		return {&"STR": strength, &"DEX": dexterity, &"CON": constitution, &"PER": perception,

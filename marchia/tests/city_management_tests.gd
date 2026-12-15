@@ -78,8 +78,24 @@ static func views(scene: Node) -> String:
 	await tree.process_frame
 	if not city.window.visible or city.mode != &"population" or city.table.get_root().get_child_count() != 20:
 		return "Population view did not open with twenty residents."
-	if not city.age_filter.disabled or not city.skill_filter.disabled:
-		return "Unavailable character data was presented as implemented."
+	if not city.age_filter.disabled or city.skill_filter.disabled or not city.skill_min_filter.disabled:
+		return "Age/skill filter availability is incorrect."
+	if s.characters.add_skill_xp(1, &"construction", 250000) != 250000:
+		return "Cannot prepare trained resident."
+	var skill_index := -1
+	for index in city.skill_filter.item_count:
+		if city.skill_filter.get_item_metadata(index) == &"construction":
+			skill_index = index
+	if skill_index < 0:
+		return "Construction missing from skill filter."
+	city.skill_filter.select(skill_index)
+	city._filter_changed(skill_index)
+	var trained := city.table.get_root().get_first_child()
+	if city.skill_min_filter.disabled or city.table.get_root().get_child_count() != 1 or trained == null \
+			or trained.get_metadata(0) != 1 or not trained.get_text(3).contains("25/100"):
+		return "Skill filter did not show the actual trained resident."
+	city.skill_filter.select(0)
+	city._filter_changed(0)
 	city.housing_filter.select(1)
 	city._filter_changed(1)
 	if city.table.get_root().get_child_count() != 0:

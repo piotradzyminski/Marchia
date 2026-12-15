@@ -21,7 +21,8 @@ func _init(source: Session) -> void:
 	session = source
 
 
-func residents(role: StringName = &"all", housing: StringName = &"all") -> Array[Dictionary]:
+func residents(role: StringName = &"all", housing: StringName = &"all",
+		skill: StringName = &"all", minimum_level := 1) -> Array[Dictionary]:
 	var rows: Array[Dictionary] = []
 	var world := session.world
 	var ids := world.character_ids()
@@ -36,8 +37,15 @@ func residents(role: StringName = &"all", housing: StringName = &"all") -> Array
 			continue
 		if (housing == &"housed" and not housed) or (housing == &"homeless" and housed):
 			continue
+		if skill != &"all" and (State.Skills.definition(skill) == null or unit.skill_level(skill) < clampi(minimum_level, 0, 100)):
+			continue
+		var levels: Dictionary[StringName, int] = {}
+		for skill_id in unit.skill_xp:
+			var level := unit.skill_level(skill_id)
+			if level > 0:
+				levels[skill_id] = level
 		rows.append({"id": id, "name": unit.character_name, "role": unit.profession_id, "female": unit.is_female,
-			"home": unit.home_id if housed else 0})
+			"home": unit.home_id if housed else 0, "skills": levels})
 	return rows
 
 

@@ -1,0 +1,10 @@
+[gd_resource type="Resource" script_class="SkillDef" format=3]
+
+[ext_resource type="Script" path="res://scripts/content/skill_def.gd" id="1_def"]
+
+[resource]
+script = ExtResource("1_def")
+id = &"milling"
+name_key = &"Młynarstwo"
+category = &"production"
+xp_per_level = 10000
