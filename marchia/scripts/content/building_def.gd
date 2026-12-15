@@ -2,6 +2,8 @@ class_name BuildingDef
 extends Resource
 
 @export_range(1, 36000) var work_ticks := 150
+@export_range(0, 100) var provisions_per_bed := 0
+@export_range(0, 100) var beds := 0
 @export var id: StringName
 @export var name_key: StringName
 @export var footprint_cells: Array[Vector2i] = []

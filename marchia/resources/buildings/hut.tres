@@ -10,3 +10,5 @@ footprint_cells = Array[Vector2i]([Vector2i(0, 0), Vector2i(1, 0), Vector2i(0, 1
 entrances = Array[Vector2i]([Vector2i(1, 2)])
 construction_cost = Dictionary[StringName, int]({&"plank": 4})
 upgrade_enabled = true
+beds = 4
+provisions_per_bed = 2

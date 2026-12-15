@@ -6,3 +6,7 @@
 script = ExtResource("1_def")
 strength = 10
 backpack_capacity = 5
+meal_minutes = 1440
+awake_minutes = 960
+rest_minutes = 60
+hungry_efficiency = 75

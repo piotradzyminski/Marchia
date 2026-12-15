@@ -83,7 +83,12 @@ func needs_collection(site: State.BuildingState) -> bool:
 
 
 func can_serve(unit: State.CharacterState, destination: int) -> bool:
-	if not unit.alive or unit.owner_id != State.PLAYER_ID or destination == 0 or unit.assignment != destination:
+	if not unit.alive or unit.owner_id != State.PLAYER_ID or destination == 0:
+		return false
+	if unit.supplies_home():
+		var home: State.BuildingState = _world.buildings.get(destination)
+		return destination == unit.home_id and _local(home) and home.stage == &"operational" and home.def_id == &"hut"
+	if unit.assignment != destination:
 		return false
 	if not _nav.contains_cell(station(destination)):
 		return false
@@ -232,19 +237,20 @@ func _supply_build(unit: State.CharacterState, offer: State.JobState, item_filte
 
 
 func offer_for(unit: State.CharacterState, item_filter: StringName = &"") -> State.JobState:
-	if not can_serve(unit, unit.assignment):
+	var target := unit.home_id if unit.supplies_home() else unit.assignment
+	if not can_serve(unit, target):
 		return null
 	var free := free_cargo(unit)
 	if free == 0:
 		unit.idle_reason = &"insufficient_carry_capacity"
 		return null
 	var offer := State.JobState.new()
-	offer.destination_id = unit.assignment
-	offer.station = station(unit.assignment)
-	var clearing := needs_collection(_world.buildings.get(unit.assignment))
-	if clearing or unit.assignment == _world.warehouse_id or is_store(unit.assignment) or is_well(unit.assignment) or unit.profession_id == &"farmer":
+	offer.destination_id = target
+	offer.station = station(target)
+	var clearing := needs_collection(_world.buildings.get(target))
+	if clearing or target == _world.warehouse_id or is_store(target) or is_well(target) or unit.profession_id == &"farmer":
 		_collection(unit, offer, item_filter)
-		if not offer.source_id and (unit.assignment == _world.warehouse_id or is_store(unit.assignment)):
+		if not offer.source_id and (target == _world.warehouse_id or is_store(target)):
 			_supply_build(unit, offer, item_filter)
 			if offer.supply_site:
 				free = mini(free, offer.amount)
@@ -252,7 +258,7 @@ func offer_for(unit: State.CharacterState, item_filter: StringName = &"") -> Sta
 			unit.idle_reason = &"output_full" if clearing else &"no_eligible_source"
 			return null
 	else:
-		var site := _world.buildings[unit.assignment]
+		var site := _world.buildings[target]
 		offer.source_id = _world.warehouse_id
 		offer.pickup_cell = _world.warehouse_access
 		offer.buffer_id = site.input_inventory_id

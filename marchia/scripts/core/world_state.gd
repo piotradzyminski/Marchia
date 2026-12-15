@@ -135,6 +135,16 @@ class CharacterState:
 	var movement_status: StringName = &"idle"
 	var owner_id: int
 	var alive := true
+	var is_female := false
+	var automatic_site := false
+	var waiting_for_site := false
+	var home_id := 0
+	var food_minutes: int = RESIDENT.meal_minutes
+	var awake_left: int = RESIDENT.awake_minutes
+	var need_retry := 0
+	var need_issue: StringName
+	var failed_store := 0
+	var effort_remainder := 0
 	var strength: int = RESIDENT.strength
 	var profession_id: StringName
 	var previous_profession_id: StringName
@@ -147,6 +157,12 @@ class CharacterState:
 	var squad_id := 0
 	var equipment: Dictionary[StringName, StringName] = {}
 	var order_queue: Array[Order] = []
+
+	func allows_role(role: StringName) -> bool:
+		return not is_female or role in [&"", &"carrier", &"farmer", &"baker"]
+
+	func supplies_home() -> bool:
+		return is_female and not profession_id and not assignment and home_id != 0 and not squad_id
 
 	func cargo_limit() -> int:
 		@warning_ignore("integer_division")

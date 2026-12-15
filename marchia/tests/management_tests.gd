@@ -267,3 +267,87 @@ static func upgrade_button(scene: Node) -> String:
 	if hut.level != 2 or p._upgrade.visible or not p._site_card.text.contains("Chata II") or s.runner.submit_upgrade(hut.id) == &"accepted":
 		return "Hut did not reach tier II."
 	return ""
+
+
+static func women_group(scene: Node) -> String:
+	var p: Management = scene.get_node("HUD/WorkPanel")
+	var s := p.session
+	s.set_physics_process(false)
+	for id in [1, 2]:
+		s.world.character(id).is_female = true
+	if s.runner.submit_assignment(1, &"builder") != &"invalid_profession":
+		return "Unavailable profession accepted."
+	for role: StringName in [&"", &"carrier", &"farmer", &"baker"]:
+		for id in [1, 2, 3]:
+			if s.runner.submit_assignment(id, role) != &"accepted":
+				return "Allowed profession rejected."
+		s.runner.step()
+		await Mouse._select(p, 2)
+		var event := InputEventMouseButton.new()
+		event.position = Gestures._feet(p.selection, 2) + Vector2.UP * 6
+		event.button_index = MOUSE_BUTTON_LEFT
+		event.pressed = true
+		event.double_click = true
+		p.get_viewport().push_input(event, true)
+		Gestures._button(p.get_viewport(), event.position, false)
+		await _refresh(p)
+		if p.selection.selected_ids() != [1, 2]:
+			return "Double click mixed groups for %s." % role
+	await Mouse.choose(p, &"")
+	s.runner.step()
+	if s.world.character(1).profession_id or s.world.character(2).profession_id or s.world.character(3).profession_id != &"baker":
+		return "Cannot clear profession for selected women."
+	return ""
+
+
+static func delivery_panel(scene: Node) -> String:
+	const Logistics := preload("res://tests/logistics_tests.gd")
+	var panel: Management = scene.get_node("HUD/WorkPanel")
+	var s := Logistics._setup(scene)
+	s.set_physics_process(false)
+	await _refresh(panel)
+	Buttons._click(scene.get_node("HUD/Plans")._build)
+	var trip := Logistics._loaded(s)
+	if trip == null:
+		return "Missing test delivery."
+	var site := s.world.buildings[trip.destination_id]
+	var other := Jobs._site(s, 7)
+	Mouse._click_cell(panel, site.cell)
+	await _refresh(panel)
+	Buttons._click(panel._site_tabs.get_child(3))
+	await _refresh(panel)
+	if not panel._details.text.contains("Deski × 4") or not panel._details.text.contains("W drodze") or not panel._details.text.contains("Magazyn startowy"):
+		return "Missing live delivery route: " + panel._details.text
+	if not panel._inventory.text.contains("Przyjęcie: Deski × 4"):
+		return "Missing inbound reservation."
+	s.runner.set_speed(0)
+	Buttons._click(panel._cancel_plan)
+	await _refresh(panel)
+	if not panel._cancel_plan.disabled or not s.world.buildings.has(site.id) or s.world.pending_commands.size() != 1:
+		return "Cancellation bypassed pause."
+	s.runner.set_speed(1)
+	Jobs._advance(s, 900)
+	await _refresh(panel)
+	if s.world.buildings.has(site.id) or not s.world.buildings.has(other) or s.inventory.get_available(s.world.warehouse_id, &"plank") != 20:
+		return "Wrong plan cancelled or cargo lost."
+	return ""
+
+
+static func recipe_shortage(scene: Node) -> String:
+	var panel: Management = scene.get_node("HUD/WorkPanel")
+	var s := Jobs._setup(scene)
+	s.set_physics_process(false)
+	await _refresh(panel)
+	Buttons._click(scene.get_node("HUD/Plans")._build)
+	var bakery := preload("res://tests/food_chain_tests.gd")._open(s, &"bakery", 9)
+	s.runner.submit_assignment(1, &"baker", bakery.id)
+	s.inventory.add_stock(bakery.input_inventory_id, &"flour", 1, &"import")
+	s.runner.step()
+	Mouse._click_cell(panel, bakery.cell)
+	await _refresh(panel)
+	Buttons._click(panel._site_tabs.get_child(2))
+	await _refresh(panel)
+	for expected in ["Mąka × 1", "Woda × 1", "Cykl: 10 min", "Piekarz"]:
+		if not panel._details.text.contains(expected):
+			return "Wrong bakery information: " + panel._details.text
+	return ""

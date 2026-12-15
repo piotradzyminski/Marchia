@@ -12,12 +12,12 @@ func unit_view(id: int) -> Node3D:
 	return _views.get(id)
 
 
-func show_character(id: int, position_xz: Vector2) -> void:
+func show_character(id: int, position_xz: Vector2, female := false) -> void:
 	var view := unit_view(id)
 	if not is_instance_valid(view):
 		view = Node3D.new()
 		var sprite := SampleSprite.new()
-		sprite.setup(Color("249eaa"))
+		sprite.setup(Color("bb6592") if female else Color("249eaa"))
 		view.add_child(sprite)
 		units.add_child(view)
 		_views[id] = view
@@ -42,4 +42,4 @@ func rebuild(state: State) -> void:
 	for id: int in _views.keys():
 		remove_character(id)
 	for id in state.character_ids():
-		show_character(id, state.character(id).position_xz)
+		show_character(id, state.character(id).position_xz, state.character(id).is_female)

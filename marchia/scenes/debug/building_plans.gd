@@ -64,6 +64,7 @@ func _create_menu() -> void:
 		button.name = id
 		button.focus_mode = Control.FOCUS_NONE
 		button.text = tr(definition.name_key)
+		button.tooltip_text = tr("Koszt budowy: Deski × %d") % definition.construction_cost[&"plank"]
 		button.pressed.connect(_place.bind(id))
 		button.gui_input.connect($"../Selection".on_panel_input)
 		_catalog.add_child(button)

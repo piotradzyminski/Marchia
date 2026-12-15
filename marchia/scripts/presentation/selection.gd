@@ -176,7 +176,7 @@ func _select(toggle: bool) -> void:
 			if not _eligible(id):
 				continue
 			var feet := session.world_view.unit_view(id).global_position
-			if camera.is_position_in_frustum(feet) and planned_job(id).role == role:
+			if session.world.character(id).is_female == session.world.character(active_id).is_female and camera.is_position_in_frustum(feet) and planned_job(id).role == role:
 				_selected.append(id)
 		return
 	if click and not toggle:

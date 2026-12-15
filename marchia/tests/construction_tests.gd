@@ -322,3 +322,39 @@ static func mill_upgrade(scene: Node) -> String:
 	if s.inventory.get_available(output, &"flour") != 4 or s.inventory.ledger_balance(&"grain") != 0 or not Storage._balanced(s):
 		return "Millers did not finish one shared batch."
 	return ""
+
+
+static func parallel_sites(scene: Node) -> String:
+	var s := Jobs._setup(scene)
+	var w := s.world
+	var older := Jobs._site(s, 6)
+	s.runner.submit_plan(&"field", Vector2i(12, 4), 0)
+	s.runner.step()
+	var field: int = w.buildings.keys().back()
+	for id in [1, 2]:
+		s.runner.submit_assignment(id, &"builder")
+	Jobs._advance(s, 6)
+	var first := w.character(1)
+	var second := w.character(2)
+	if first.assignment != field or second.assignment != older or not first.automatic_site:
+		return "Builders did not split across the field and the hut."
+	var simultaneous := false
+	for tick in 1500:
+		s.runner.step()
+		if w.buildings[field].stage != &"operational" and w.buildings[older].stage != &"operational":
+			if w.inventory(w.buildings[field].input_inventory_id).used_capacity and w.inventory(w.buildings[older].input_inventory_id).used_capacity:
+				simultaneous = true
+	if not simultaneous or w.buildings[field].stage != &"operational" or w.buildings[older].stage != &"operational":
+		return "Parallel sites did not receive independent deliveries."
+	var manual := Jobs._site(s, 9)
+	Jobs._advance(s, 6)
+	s.runner.submit_assignment(1, &"builder")
+	s.runner.submit_assignment(2, &"builder", manual)
+	Jobs._advance(s, 36)
+	if first.assignment or not first.waiting_for_site or second.automatic_site or second.assignment != manual:
+		return "Manual detach or manual pin was overwritten."
+	s.runner.submit_assignment(1, &"builder", manual)
+	Jobs._advance(s, 6)
+	if first.assignment != manual or first.waiting_for_site or not Storage._balanced(s):
+		return "Could not manually assign detached builder."
+	return ""

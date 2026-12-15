@@ -5,6 +5,7 @@ const State := preload("res://scripts/core/world_state.gd")
 const Buildings := preload("res://scripts/buildings/building_system.gd")
 const ROLES := {&"builder": "Budowniczy", &"carrier": "Tragarz", &"woodcutter": "Drwal", &"craftsman": "Rzemieślnik",
 	&"farmer": "Rolnik", &"miller": "Młynarz", &"baker": "Piekarz", &"miner": "Górnik", &"blacksmith": "Kowal"}
+const FEMALE_ROLES := {&"carrier": "Tragarka", &"farmer": "Rolniczka", &"baker": "Piekarka"}
 const HINTS := {&"builder": "Kliknij plan budowy.", &"carrier": "Kliknij studnię, magazyn, warsztat lub plan.",
 	&"farmer": "Kliknij pole.", &"miller": "Kliknij młyn.", &"baker": "Kliknij piekarnię.",
 	&"woodcutter": "Kliknij obóz drwali lub tartak.", &"craftsman": "Kliknij tartak, węglarnię lub hutę.",
@@ -12,7 +13,7 @@ const HINTS := {&"builder": "Kliknij plan budowy.", &"carrier": "Kliknij studni�
 
 const GOLD := Color("ffda91")
 const UNIT_TABS := ["Potrzeby", "Profesja", "Umiejętności", "Informacje"]
-const SITE_TABS := ["Mieszkańcy", "Pracownicy", "Produkcja"]
+const SITE_TABS := ["Mieszkańcy", "Pracownicy", "Produkcja", "Dostawy"]
 const ITEMS := {&"wood": "Drewno", &"plank": "Deski", &"shield": "Tarcza", &"spear": "Włócznia", &"long_spear": "Długa włócznia",
 	&"grain": "Zboże", &"flour": "Mąka", &"bread": "Chleb", &"water": "Woda",
 	&"ore": "Ruda", &"iron": "Żelazo", &"charcoal": "Węgiel drzewny"}
@@ -32,6 +33,7 @@ var _site_id := 0
 var _ids: Array[int] = []
 var _portraits := GridContainer.new()
 var _site_card := Label.new()
+var _cancel_plan: Button
 var _upgrade: Button
 var _unit_tabs := HBoxContainer.new()
 var _site_tabs := HBoxContainer.new()
@@ -88,8 +90,13 @@ func _ready() -> void:
 	_upgrade.pressed.connect(_upgrade_site)
 	selected.add_child(_upgrade)
 	_upgrade.hide()
+	_cancel_plan = _button("CancelPlan", tr("Anuluj budowę"))
+	_cancel_plan.pressed.connect(_cancel_selected_plan)
+	_cancel_plan.hide()
+	selected.add_child(_cancel_plan)
 	selected.add_child(_target_box)
 	_target_box.hide()
+	_target_label.tooltip_text = tr("Zapas całej osady z zaplanowaną produkcją. Po osiągnięciu celu budynek wstrzyma kolejne cykle.")
 	_target_box.add_child(_target_label)
 	_target_label.add_theme_font_size_override("font_size", 13)
 	_target_box.add_child(_target_buttons)
@@ -124,6 +131,7 @@ func _ready() -> void:
 		var button := _button("Priority%d" % index, tr(label))
 		button.toggle_mode = true
 		button.pressed.connect(_set_priority.bind(index - 1))
+		button.tooltip_text = tr("Priorytet zadań produkcji i odbioru towaru. Pełne bufory są opróżniane w pierwszej kolejności.")
 		_priorities.add_child(button)
 	_scroll(detail, _staff)
 	detail.add_child(_jobs)
@@ -145,6 +153,10 @@ func _ready() -> void:
 		b.pressed.connect(_choose.bind(role))
 		grid.add_child(b)
 		_buttons[role] = b
+	var unemployed := _button(&"NoProfession", tr("Bez profesji"))
+	unemployed.pressed.connect(_choose.bind(&""))
+	grid.add_child(unemployed)
+	_buttons[&""] = unemployed
 	var bottom := HBoxContainer.new()
 	_jobs.add_child(bottom)
 	_hint.size_flags_horizontal = Control.SIZE_EXPAND_FILL
@@ -288,6 +300,9 @@ func _choose(role: StringName) -> void:
 	var skipped := 0
 	for id in ids:
 		var job := selection.planned_job(id)
+		if not session.world.character(id).allows_role(role):
+			_error = tr("Pominięto osoby bez dostępu do zawodu.")
+			continue
 		if job.role == role:
 			continue
 		if ids.size() > 1 and job.place:
@@ -355,7 +370,7 @@ func assign_by_right_click(screen: Vector2) -> bool:
 		if role == &"":
 			continue
 		handled = true
-		if place:
+		if place and not (role == &"builder" and session.world.character(id).automatic_site):
 			_error = tr("Najpierw usuń obecne miejsce pracy przyciskiem ×.")
 		elif session.runner.submit_assignment(id, role, target) != &"accepted":
 			_error = tr("To miejsce nie pasuje do profesji.")
@@ -408,8 +423,11 @@ func _storage(id: int, label: String) -> String:
 	var text := "[color=#9ac1d5]%s   %d/%d[/color]\n%s" % [label, store.used_capacity, store.capacity, _contents(store)]
 	if store.reserved_in_capacity:
 		text += "\n" + tr("Miejsce w rezerwacji: %d") % store.reserved_in_capacity
+	for item in store.reserved_in:
+		text += "\n" + tr("Przyjęcie: %s × %d") % [_item(item), store.reserved_in[item]]
 	for item in store.reserved_out:
 		text += "\n" + tr("Rezerwacja: %s × %d") % [_item(item), store.reserved_out[item]]
+		text += "\n" + tr("Dostępne: %s × %d") % [_item(item), session.inventory.get_available(id, item)]
 	return text
 
 
@@ -538,12 +556,14 @@ func _production(site: State.BuildingState) -> String:
 		outputs.append("%d × %s" % [recipe.outputs[item], _item(item)])
 	if recipe.renewable:
 		inputs.append(tr("Czerpanie wody") if site.def_id == &"well" else tr("Uprawa i zbiór"))
-	var extra := ""
+	var extra := "\n" + tr("Cykl: %d min · %s") % [recipe.duration_world_minutes, tr(ROLES[recipe.required_job])]
+	for role in recipe.alternate_jobs:
+		extra += " / " + tr(ROLES[role])
 	if site.resource_id and session.world.resource_nodes.has(site.resource_id):
 		var node := session.world.resource_nodes[site.resource_id]
 		var mine := node.kind == &"ore_deposit"
 		inputs.append(tr("1 × Partia złoża") if mine else tr("1 × Drzewo"))
-		extra = "\n" + (tr("Pozostałe partie złoża: %d") if mine else tr("Drzewa w lesie: %d")) % node.remaining
+		extra += "\n" + (tr("Pozostałe partie złoża: %d") if mine else tr("Drzewa w lesie: %d")) % node.remaining
 	var text := "[color=#8bddca]%s  →  %s[/color]\n" % [", ".join(inputs), ", ".join(outputs)]
 	if site.production_paused:
 		text += tr("Wstrzymano") + " · "
@@ -564,7 +584,13 @@ func _production(site: State.BuildingState) -> String:
 		match session.production.readiness(site, recipe):
 			&"target_reached": text += tr("Osiągnięto docelowy zapas.")
 			&"output_full": text += tr("Brak miejsca na produkt.")
-			&"no_input": text += tr("Brak materiałów na wejściu.")
+			&"no_input":
+				var missing := PackedStringArray()
+				for item in recipe.inputs:
+					var need := recipe.inputs[item] - session.inventory.get_available(site.input_inventory_id, item)
+					if need > 0:
+						missing.append("%s × %d" % [_item(item), need])
+				text += tr("Brakuje do cyklu: %s") % ", ".join(missing)
 			&"depleted": text += tr("Wyczerpane źródło surowca.")
 			&"source_busy": text += tr("Źródło jest zarezerwowane.")
 			_: text += tr("Oczekiwanie na pracownika.")
@@ -576,7 +602,47 @@ func _upgrade_site() -> void:
 		_upgrade.disabled = true
 
 
+func _cancel_selected_plan() -> void:
+	if session.runner.submit_cancel_building(_site_id) == &"accepted":
+		_cancel_plan.disabled = true
+
+
+func _store_name(id: int) -> String:
+	if id == session.world.warehouse_id:
+		return tr("Magazyn startowy")
+	var store := session.world.inventory(id)
+	if store == null:
+		return "—"
+	var site: State.BuildingState = session.world.buildings.get(store.owner_id)
+	if site == null:
+		return tr("Odzysk materiałów")
+	return "%s #%d" % [tr(Buildings.DEFINITIONS[site.def_id].name_key), site.id]
+
+
+func _deliveries() -> String:
+	var rows := PackedStringArray()
+	for trip in session.runner.jobs.deliveries_for(_site_id):
+		var phase := tr("Oczekiwanie na pracownika")
+		match trip.phase:
+			&"to_source": phase = tr("Po odbiór")
+			&"to_destination": phase = tr("W drodze")
+			&"returning": phase = tr("Zwrot")
+			&"recovery": phase = tr("Oczekiwanie na zwrot")
+			&"blocked": phase = tr("Dostawa zablokowana")
+		if not trip.worker_id:
+			rows.append("%s · %s" % [_item(trip.item_id), phase])
+			continue
+		var target := session.world.warehouse_id if trip.phase in [&"returning", &"recovery"] else trip.buffer_id
+		rows.append("[color=#8bddca]%s × %d[/color] · %s · #%d" % [_item(trip.item_id), trip.amount, phase, trip.worker_id])
+		rows.append("%s → %s" % [_store_name(trip.source_id), _store_name(target)])
+	return "\n".join(rows) if not rows.is_empty() else tr("Brak aktywnych dostaw.")
+
+
 func _building(site: State.BuildingState) -> void:
+	_cancel_plan.visible = session.buildings.can_cancel(_site_id)
+	if _cancel_plan.visible:
+		_cancel_plan.disabled = session.world.pending_commands.any(func(order): return order.type == &"cancel_building" and order.assignment == _site_id)
+		_cancel_plan.text = tr("W kolejce") if _cancel_plan.disabled else (tr("Anuluj ulepszenie") if site.saved_input else tr("Anuluj budowę"))
 	_upgrade.visible = session.buildings.can_upgrade(_site_id)
 	var home := site != null and site.def_id == &"hut" and site.stage == &"operational"
 	var productive := site != null and session.production.recipe_for(site.id) != null
@@ -622,6 +688,10 @@ func _building(site: State.BuildingState) -> void:
 			status = (tr("Ulepszanie · %d%%") if site.saved_input else tr("Budowa · %d%%")) % floori(100.0 * site.work_done / definition.work_ticks)
 			for item in definition.construction_cost:
 				status += "\n%s  %d/%d" % [_item(item), session.world.inventory(site.input_inventory_id).stacks.get(item, 0), definition.construction_cost[item]]
+			if not session.world.assigned_workers.get(site.id, {}).values().has(&"builder"):
+				status += "\n" + tr("Brak budowniczego")
+			elif site.work_done >= session.buildings.work_limit(site):
+				status += "\n" + tr("Czeka na materiały")
 	_site_card.text = title + "\n" + status
 	_staff.get_parent().visible = _site_tab == 1
 	_details.visible = _site_tab != 1
@@ -630,9 +700,22 @@ func _building(site: State.BuildingState) -> void:
 	if _controls.visible:
 		_show_settings(site)
 	match _site_tab:
-		0: _details.text = tr("Przydział miejsca zamieszkania nie jest jeszcze dostępny.")
+		0:
+			var occupants := PackedStringArray()
+			for id in session.world.character_ids():
+				var person := session.world.character(id)
+				if person.alive and person.home_id == site.id:
+					occupants.append((tr("Mieszkanka %d") if person.is_female else tr("Mieszkaniec %d")) % id)
+			var pantry := session.world.inventory(site.input_inventory_id)
+			for item in pantry.allowed_goods:
+				occupants.append(tr("%s: %d/%d · w drodze: %d") % [_item(item), pantry.stacks.get(item, 0), pantry.item_limits[item], pantry.reserved_in.get(item, 0)])
+			_details.text = tr("Zajęte miejsca: %d/%d") % [occupants.size(), Buildings.DEFINITIONS[site.def_id].beds] + "\n" + "\n".join(occupants)
 		1: _staff_list()
 		2: _details.text = _production(site)
+		3:
+			var trips := _deliveries()
+			if _details.text != trips:
+				_details.text = trips
 
 
 func _process(_delta: float) -> void:
@@ -646,6 +729,7 @@ func _process(_delta: float) -> void:
 		visible = target != 0 or _worker != 0
 		_portraits.get_parent().visible = not target
 		_upgrade.hide()
+		_cancel_plan.hide()
 		_site_card.visible = target != 0
 		_pack_tabs.visible = not target
 		_unit_tabs.visible = not target
@@ -663,7 +747,7 @@ func _process(_delta: float) -> void:
 		_building(session.world.buildings.get(target))
 		return
 	var unit := session.world.character(_worker)
-	_title.text = tr("Mieszkaniec %d") % _worker if ids.size() == 1 else tr("Zaznaczono: %d") % ids.size()
+	_title.text = (tr("Mieszkanka %d") if unit.is_female else tr("Mieszkaniec %d")) % _worker if ids.size() == 1 else tr("Zaznaczono: %d") % ids.size()
 	for i in ids.size():
 		_portraits.get_child(i).set_pressed_no_signal(ids[i] == _worker)
 	_highlight(_pack_tabs, _pack_tab)
@@ -674,23 +758,35 @@ func _process(_delta: float) -> void:
 	_jobs.visible = _unit_tab == 1
 	_details.visible = not _jobs.visible
 	match _unit_tab:
-		0: _details.text = tr("Symulacja potrzeb nie jest jeszcze dostępna.")
+		0: _details.text = _needs_text(unit)
 		2: _details.text = tr("Poziomy umiejętności nie są jeszcze dostępne.")
-		3: _details.text = tr("Mieszkaniec %d\nSiła: %d\nUdźwig surowców: %d\nRozkazy w kolejce: %d") % [_worker, unit.strength, unit.cargo_limit(), unit.order_queue.size()]
+		3:
+			var name_text := (tr("Mieszkanka %d") if unit.is_female else tr("Mieszkaniec %d")) % _worker
+			_details.text = name_text + "\n" + tr("Siła: %d\nUdźwig surowców: %d\nRozkazy w kolejce: %d") % [unit.strength, unit.cargo_limit(), unit.order_queue.size()]
 	if not _jobs.visible:
 		return
-	var current := tr(ROLES.get(unit.profession_id, "Bez profesji"))
+	var labels := FEMALE_ROLES if unit.is_female else ROLES
+	var current := tr(labels.get(unit.profession_id, "Bez profesji"))
 	if unit.assignment and unit.assignment == session.world.warehouse_id:
 		current += " · " + tr("Magazyn")
 	elif session.world.buildings.has(unit.assignment):
 		var site := session.world.buildings[unit.assignment]
 		var definition: Buildings.Definition = Buildings.DEFINITIONS[site.def_id]
 		current += " · " + tr(definition.name_key)
+		if site.def_id == &"hut" and unit.profession_id == &"carrier" and site.stage == &"operational":
+			current += " · " + tr("Zaopatrzenie domu")
 		if site.def_id == &"well" and unit.profession_id == &"carrier":
 			current += " · " + tr("Nosiwoda")
+	if unit.supplies_home():
+		current += " · " + tr("Zaopatrzenie domu")
+	elif unit.automatic_site:
+		current += " · " + tr("Auto")
 	_current.text = current
 	_current.get_parent().get_node("Unassign").visible = unit.assignment != 0
 	for role in _buttons:
+		_buttons[role].visible = unit.allows_role(role)
+		if _buttons[role].visible:
+			_buttons[role].text = tr(labels.get(role, "Bez profesji"))
 		_buttons[role].set_pressed_no_signal(role == (_choice if _choice else unit.profession_id))
 	_hint.modulate = Color("ffab91") if _error else Color("9ed8fa")
 	if _error:
@@ -699,15 +795,39 @@ func _process(_delta: float) -> void:
 		_hint.text = tr("Przydział w kolejce.")
 	elif _choice:
 		_hint.text = tr(HINTS[_choice])
+	elif unit.waiting_for_site or unit.automatic_site:
+		_hint.text = tr("Wskaż plac budowy PPM.")
 	elif unit.assignment or unit.recovery_job_id or unit.active_job_id:
 		_hint.text = _status(unit)
 	else:
 		_hint.text = tr("Wybierz profesję, a potem kliknij miejsce pracy PPM.")
 
 
+func _needs_text(unit: State.CharacterState) -> String:
+	var rows := PackedStringArray()
+	rows.append(tr("Sytość: %d%%") % ceili(100.0 * unit.food_minutes / State.RESIDENT.meal_minutes))
+	rows.append(tr("Energia: %d%%") % ceili(100.0 * unit.awake_left / State.RESIDENT.awake_minutes))
+	rows.append(tr("Chata %d") % unit.home_id if unit.home_id else tr("Brak miejsca w chacie"))
+	if not unit.food_minutes:
+		rows.append(tr("Głód · wydajność pracy %d%%") % State.RESIDENT.hungry_efficiency)
+	var task: State.JobState = session.world.jobs.get(unit.active_job_id)
+	if task != null and task.kind in [&"meal", &"rest"]:
+		rows.append(_status(unit))
+	else:
+		match unit.need_issue:
+			&"no_bread": rows.append(tr("Brak chleba w magazynach."))
+			&"pack_full": rows.append(tr("Brak miejsca w plecaku."))
+			&"no_route": rows.append(tr("Brak dojścia. Ponowię próbę."))
+	return "\n".join(rows)
+
+
 func _status(unit: State.CharacterState) -> String:
 	var job: State.JobState = session.world.jobs.get(unit.recovery_job_id if unit.recovery_job_id else unit.active_job_id)
 	if job != null:
+		if job.kind == &"meal":
+			return tr("W drodze po chleb")
+		if job.kind == &"rest":
+			return tr("Odpoczywa w chacie") if job.phase == &"working" else tr("Wraca do chaty")
 		if job.kind == &"delivery":
 			if job.phase == &"recovery":
 				return tr("Ładunek czeka na zwrot.")

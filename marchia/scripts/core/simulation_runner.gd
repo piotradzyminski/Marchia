@@ -32,7 +32,7 @@ func _init(world: State, navigation: Navigation = null, inventory: Inventory = n
 		_movement = Movement.new(world, navigation, TICKS_PER_SECOND)
 		var stock := inventory if inventory != null else Inventory.new(world)
 		formations = Formations.new(world, navigation, stock)
-		jobs = Jobs.new(world, navigation, _movement, stock)
+		jobs = Jobs.new(world, navigation, _movement, stock, TICKS_PER_SECOND)
 
 
 func cancel_path(id: int) -> void:
@@ -242,6 +242,8 @@ func _validate(command: Order) -> StringName:
 			return &"invalid_entity"
 		if character.owner_id != command.issuer_id:
 			return &"not_owned"
+		if command.type == &"assign_job" and not character.allows_role(command.profession_id):
+			return &"invalid_profession"
 		if not character.alive:
 			return &"not_alive"
 		if command.type == &"create_squad" and character.squad_id != 0:
@@ -342,6 +344,7 @@ func step() -> void:
 				if orders.size() == 1 and _movement != null:
 					_movement.begin(unit)
 	if _navigation != null:
+		jobs.needs.update()
 		jobs.plan()
 		_navigation.process_tick()
 		_movement.step()

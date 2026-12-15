@@ -13,6 +13,7 @@ const Production := preload("res://scripts/production/production_system.gd")
 const Buildings := preload("res://scripts/buildings/building_system.gd")
 
 @export var world_view: View
+@export var female_spawn_indices := PackedInt32Array()
 @export var initial_positions: PackedVector2Array
 @export var map_bounds := Rect2i(-12, -12, 24, 24)
 @export var obstacles: Array[MeshInstance3D] = []
@@ -51,8 +52,10 @@ func new_game() -> void:
 	runner.jobs.production = production
 	production.cycle_invalidated.connect(runner.jobs.cancel)
 	formations = runner.formations
-	for point in initial_positions:
-		world.create_character(point)
+	for i in initial_positions.size():
+		var id := world.create_character(initial_positions[i])
+		if id:
+			world.character(id).is_female = female_spawn_indices.has(i)
 	if forest_cells.has_area():
 		var cells: Array[Vector2i] = []
 		for x in range(forest_cells.position.x, forest_cells.end.x):
@@ -72,6 +75,15 @@ func new_game() -> void:
 func _open_workplace(id: int) -> void:
 	var site := world.buildings[id]
 	match site.def_id:
+		&"hut":
+			var hut: Buildings.Definition = Buildings.DEFINITIONS[site.def_id]
+			var limit := hut.beds * hut.provisions_per_bed
+			var pantry := world.inventory(site.input_inventory_id)
+			pantry.allowed_goods.assign([&"bread", &"water"])
+			for item in pantry.allowed_goods:
+				pantry.item_limits[item] = limit
+				site.input_targets[item] = limit
+			pantry.capacity = inventory.goods_capacity(site.input_targets)
 		&"warehouse", &"granary":
 			world.inventory(site.input_inventory_id).allowed_goods = Buildings.DEFINITIONS[site.def_id].allowed_goods.duplicate()
 			var definition: Buildings.Definition = Buildings.DEFINITIONS[site.def_id]
