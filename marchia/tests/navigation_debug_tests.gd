@@ -48,7 +48,7 @@ static func resident_navigation(scene: Node) -> String:
 	await _refresh(scene)
 	var resident := panel.find_child("Resident1", true, false) as Button
 	if not panel._resident_scroll.is_visible_in_tree() or resident == null \
-			or not resident.is_visible_in_tree() or resident.text != unit.character_name \
+			or not resident.is_visible_in_tree() or resident.text != unit.display_name() \
 			or not panel._details.text.begins_with("Zajęte miejsca: 2/4\n"):
 		return "Home did not expose a clickable resident and correct occupancy."
 	Buttons._click(resident)

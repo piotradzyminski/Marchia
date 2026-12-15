@@ -142,8 +142,8 @@ func _staff_list() -> void:
 		var focus := _focus_staff.bind(id)
 		if not worker.pressed.is_connected(focus):
 			worker.pressed.connect(focus)
-		worker.text = "%s · %s" % [unit.character_name, tr(ROLES.get(members[id], "Bez profesji"))]
-		worker.tooltip_text = tr("Przejdź do pracownika")
+		worker.text = "%s · %s" % [unit.display_name(), tr(ROLES.get(members[id], "Bez profesji"))]
+		worker.tooltip_text = "%s\n%s" % [unit.display_name(), tr("Przejdź do pracownika")]
 		worker.disabled = not unit.alive
 
 
@@ -152,7 +152,7 @@ func _resident_members_for(site: State.BuildingState) -> Dictionary[int, String]
 	for id in session.world.character_ids():
 		var person := session.world.character(id)
 		if person.alive and person.owner_id == site.owner_id and person.home_id == site.id:
-			members[id] = person.character_name
+			members[id] = person.display_name()
 	return members
 
 
@@ -510,6 +510,7 @@ func _process(delta: float) -> void:
 	var active := unit != null and unit.alive
 	_show_character_controls(active)
 	if not active:
+		_title.tooltip_text = ""
 		_home_link.hide()
 		_work_link.hide()
 		return
@@ -527,7 +528,13 @@ func _process(delta: float) -> void:
 			original = tr(Buildings.DEFINITIONS[session.world.buildings[place].def_id].name_key)
 		_current.text = _current.text.replace(" · " + original, "")
 	if _ids.size() == 1:
-		_title.text = "%s · #%d" % [unit.character_name, unit.id]
+		_title.text = unit.display_name()
+	_title.tooltip_text = unit.display_name()
+	for id in _ids:
+		var portrait := _portraits.get_node_or_null("Unit%d" % id) as Button
+		var person := session.world.character(id)
+		if portrait != null and person != null:
+			portrait.tooltip_text = person.display_name()
 	_health_bar.max_value = unit.max_health()
 	_health_bar.value = unit.health
 	_health_value.text = "%d/%d" % [unit.health, unit.max_health()]
@@ -545,7 +552,7 @@ func _process(delta: float) -> void:
 			_skills_list.text = text
 	elif _unit_tab == 3:
 		var label := tr("Mieszkanka %d") if unit.is_female else tr("Mieszkaniec %d")
-		_details.text = "%s · %s\n" % [unit.character_name, label % unit.id] \
+		_details.text = "%s · %s\n" % [unit.display_name(), label % unit.id] \
 			+ tr("Udźwig: %d") % unit.cargo_limit() \
 			+ "\nSTR %d · DEX %d · CON %d · PER %d" % [unit.strength, unit.dexterity, unit.constitution, unit.perception] \
 			+ "\nINT %d · CHA %d · WIL %d · AGI %d" % [unit.intelligence, unit.charisma, unit.willpower, unit.agility] \

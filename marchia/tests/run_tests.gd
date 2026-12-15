@@ -33,6 +33,7 @@ const ProgressionTests = preload("res://tests/progression_tests.gd")
 const HomeTests = preload("res://tests/home_upgrade_tests.gd")
 const NavigationDebugTests = preload("res://tests/navigation_debug_tests.gd")
 const PartyTests = preload("res://tests/party_tests.gd")
+const E2Tests = preload("res://tests/e2_tests.gd")
 const TEST_SEED := 42
 
 
@@ -49,6 +50,7 @@ func _tests() -> Array[Callable]:
 	tests.append(MainTests.sandbox)
 	tests.append_array([CityTests.views, CityTests.projections])
 	tests.append_array([PartyTests.membership, PartyTests.panel])
+	tests.append_array([E2Tests.age_and_categories, E2Tests.multi_placement])
 	tests.append_array([CharacterTests.identity, CharacterTests.health, CharacterTests.agility, CharacterTests.death_delivery, CharacterTests.hud])
 	tests.append_array([SkillTests.definitions, SkillTests.experience, SkillTests.persistence, SkillTests.filters, SkillTests.hud])
 	tests.append_array([HudFixTests.inventory_grid, HudFixTests.personal_drink, HudFixTests.last_water, HudFixTests.drink_from_well])
@@ -112,7 +114,7 @@ func _run() -> void:
 		var main_path: String = ProjectSettings.get_setting("application/run/main_scene", "")
 		# Existing component tests use the three-resident fixture. Smoke and sandbox
 		# tests exercise the actual F5 scene configured in project.godot.
-		if test not in _main_tests() and test != MainTests.sandbox and test != CityTests.views and test != NavigationDebugTests.debug_toggle and test != PartyTests.panel:
+		if test not in _main_tests() and test != MainTests.sandbox and test != CityTests.views and test != NavigationDebugTests.debug_toggle and test != PartyTests.panel and test != E2Tests.multi_placement:
 			main_path = "res://scenes/main/main.tscn"
 		if main_path.is_empty() or change_scene_to_file(main_path) != OK:
 			push_error("Cannot load scene: " + main_path)

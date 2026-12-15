@@ -8,10 +8,10 @@ const Inventory := Session.Inventory
 const Production := Session.Production
 const CATEGORIES := {
 	&"hut": &"housing", &"warehouse": &"storage", &"granary": &"storage",
-	&"logging_camp": &"extraction", &"mine": &"extraction", &"well": &"infrastructure",
-	&"field": &"production", &"mill": &"production", &"bakery": &"production",
-	&"sawmill": &"production", &"charcoal_kiln": &"production", &"smelter": &"production",
-	&"forge": &"production",
+	&"logging_camp": &"resources", &"mine": &"resources", &"well": &"infrastructure",
+	&"field": &"food", &"mill": &"food", &"bakery": &"food",
+	&"sawmill": &"industry", &"charcoal_kiln": &"industry", &"smelter": &"industry",
+	&"forge": &"industry",
 }
 
 var session: Session
@@ -22,7 +22,7 @@ func _init(source: Session) -> void:
 
 
 func residents(role: StringName = &"all", housing: StringName = &"all",
-		skill: StringName = &"all", minimum_level := 1) -> Array[Dictionary]:
+		skill: StringName = &"all", minimum_level := 1, age_group: StringName = &"all") -> Array[Dictionary]:
 	var rows: Array[Dictionary] = []
 	var world := session.world
 	var ids := world.character_ids()
@@ -33,6 +33,8 @@ func residents(role: StringName = &"all", housing: StringName = &"all",
 			continue
 		var home: State.BuildingState = world.buildings.get(unit.home_id)
 		var housed := home != null and home.owner_id == State.PLAYER_ID
+		if not _age_matches(unit.age_years, age_group):
+			continue
 		if role != &"all" and unit.profession_id != role:
 			continue
 		if (housing == &"housed" and not housed) or (housing == &"homeless" and housed):
@@ -45,8 +47,19 @@ func residents(role: StringName = &"all", housing: StringName = &"all",
 			if level > 0:
 				levels[skill_id] = level
 		rows.append({"id": id, "name": unit.character_name, "role": unit.profession_id, "female": unit.is_female,
-			"home": unit.home_id if housed else 0, "skills": levels})
+			"home": unit.home_id if housed else 0, "skills": levels, "age": unit.age_years, "display_name": unit.display_name()})
 	return rows
+
+
+static func _age_matches(age: int, group: StringName) -> bool:
+	match group:
+		&"all": return true
+		&"under18": return age < 18
+		&"18_25": return age >= 18 and age <= 25
+		&"26_35": return age >= 26 and age <= 35
+		&"36_50": return age >= 36 and age <= 50
+		&"51_plus": return age >= 51
+	return false
 
 
 func catalog(category: StringName = &"all") -> Array[Dictionary]:

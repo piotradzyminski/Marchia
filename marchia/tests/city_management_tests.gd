@@ -78,8 +78,21 @@ static func views(scene: Node) -> String:
 	await tree.process_frame
 	if not city.window.visible or city.mode != &"population" or city.table.get_root().get_child_count() != 20:
 		return "Population view did not open with twenty residents."
-	if not city.age_filter.disabled or city.skill_filter.disabled or not city.skill_min_filter.disabled:
+	if city.age_filter.disabled or city.skill_filter.disabled or not city.skill_min_filter.disabled:
 		return "Age/skill filter availability is incorrect."
+	# Verify actual display labels and an active age filter before the original skill test.
+	var first := city.table.get_root().get_first_child()
+	var citizen := s.world.character(int(first.get_metadata(0)))
+	if first.get_text(0) != citizen.display_name():
+		return "Population view omitted age or gender."
+	city.age_filter.select(1) # no underage citizens in the initial sandbox
+	city._filter_changed(1)
+	if city.table.get_root().get_child_count() != 0:
+		return "Age filter did not remove adult citizens."
+	city.age_filter.select(0)
+	city._filter_changed(0)
+	if city.table.get_root().get_child_count() != 20:
+		return "Clearing the age filter did not restore the population."
 	var learned := Model.State.Skills.definition(&"construction").xp_for_level(25)
 	if s.characters.add_skill_xp(1, &"construction", learned) != learned:
 		return "Cannot prepare trained resident."
@@ -93,7 +106,7 @@ static func views(scene: Node) -> String:
 	city._filter_changed(skill_index)
 	var trained := city.table.get_root().get_first_child()
 	if city.skill_min_filter.disabled or city.table.get_root().get_child_count() != 1 or trained == null \
-			or trained.get_metadata(0) != 1 or not trained.get_text(3).contains("25/100"):
+			or trained.get_metadata(0) != 1 or not trained.get_text(2).contains("25/100"):
 		return "Skill filter did not show the actual trained resident."
 	city.skill_filter.select(0)
 	city._filter_changed(0)

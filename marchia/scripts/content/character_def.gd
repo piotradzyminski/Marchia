@@ -18,6 +18,9 @@ extends Resource
 @export var male_names := PackedStringArray(["Aldred", "Oswin", "Edwin", "Leofric", "Eadric", "Godric", "Cenric", "Beorn"])
 @export var female_names := PackedStringArray(["Aelfwyn", "Eadgyth", "Wynflaed", "Aethelflaed", "Leofrun", "Eadburh", "Godgifu", "Wulfwyn"])
 @export_range(1, 100) var backpack_capacity := 5
+# Initial adult age only; aging is a later system.
+@export_range(1, 120) var min_initial_age := 18
+@export_range(1, 120) var max_initial_age := 50
 
 @export_range(1, 10000) var meal_minutes := 1440
 # Provisional: one drink per world day, independent of food.
@@ -27,6 +30,14 @@ extends Resource
 # During rest, refill each provision need below this percentage (0 = only empty needs).
 @export_range(0, 100) var home_topup_percent := 50
 @export_range(1, 100) var hungry_efficiency := 75
+
+
+# A private RNG avoids changing the simulation's existing random sequence.
+# Identical entity IDs give repeatable starting ages for reproducible fixtures.
+func age_for(id: int) -> int:
+	var rng := RandomNumberGenerator.new()
+	rng.seed = id
+	return rng.randi_range(mini(min_initial_age, max_initial_age), maxi(min_initial_age, max_initial_age))
 
 
 func max_health_for(value: int) -> int:

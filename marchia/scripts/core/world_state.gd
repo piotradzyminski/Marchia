@@ -133,6 +133,7 @@ class JobState:
 class CharacterState:
 	var id: int
 	var character_name: String
+	var age_years: int = RESIDENT.min_initial_age
 	var position_xz: Vector2
 	var previous_xz: Vector2
 	var facing := Vector2.DOWN
@@ -186,6 +187,9 @@ class CharacterState:
 	var equipment: Dictionary[StringName, StringName] = {}
 	var order_queue: Array[Order] = []
 
+	func display_name() -> String:
+		return "%s, %d %s" % [character_name, age_years, "♀" if is_female else "♂"]
+
 	func allows_role(role: StringName) -> bool:
 		return not is_female or role in [&"", &"carrier", &"farmer", &"baker"]
 
@@ -221,6 +225,7 @@ class CharacterState:
 		previous_xz = position
 		owner_id = owner
 		is_female = female
+		age_years = RESIDENT.age_for(id)
 		character_name = given_name if not given_name.is_empty() else RESIDENT.name_for(id, is_female)
 
 

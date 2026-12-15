@@ -44,13 +44,19 @@ static func sandbox(scene: Node) -> String:
 	await tree.process_frame
 	await tree.process_frame
 	var seen := {}
-	var item := city.table.get_root().get_first_child()
-	while item != null:
-		var kind: StringName = item.get_metadata(0)
-		seen[kind] = true
-		if kind == &"logging_camp":
-			item.select(0)
-		item = item.get_next()
+	var group := city.table.get_root().get_first_child()
+	while group != null:
+		if not group.collapsed or group.get_metadata(0) != null:
+			return "Building categories must start collapsed and not represent plans."
+		var item := group.get_first_child()
+		while item != null:
+			var kind: StringName = item.get_metadata(0)
+			seen[kind] = true
+			if kind == &"logging_camp":
+				group.collapsed = false
+				item.select(0)
+			item = item.get_next()
+		group = group.get_next()
 	for kind in s.buildings.DEFINITIONS:
 		if not seen.has(kind):
 			return "Missing building " + kind

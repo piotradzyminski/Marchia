@@ -257,17 +257,79 @@ func _unhandled_input(event: InputEvent) -> void:
 		if event.pressed:
 			_pick(event.position)
 			var sequence := session.world.next_sequence
-			var result := session.runner.submit_plan(kind, cell, turns)
+			var candidate := _preview_with_pending()
+			var result: StringName = candidate.result
 			if result == &"accepted":
-				_pending[sequence] = session.buildings.preview(kind, cell, turns)
+				result = session.runner.submit_plan(kind, cell, turns)
+			if result == &"accepted":
+				_pending[sequence] = candidate
 				_notice = tr("Plan w kolejce")
-				if _single_plan:
+				_dirty = true
+				if _single_plan and not event.shift_pressed:
 					_stop_placement()
 			else:
 				_notice = _reason(result)
 	else:
 		return
 	get_viewport().set_input_as_handled()
+
+
+# Preview accepted but not-yet-executed plans as well as committed buildings.
+# This is a read-only UI precheck; the runner still revalidates FIFO on commit.
+func _preview_with_pending() -> Buildings.Preview:
+	var candidate := session.buildings.preview(kind, cell, turns)
+	if candidate.result != &"accepted":
+		return candidate
+	var blocked: Array[Vector2i] = []
+	var goals: Array[Vector2i] = []
+	var occupied: Dictionary[Vector2i, bool] = {}
+	var queued_doors: Dictionary[Vector2i, bool] = {}
+	var has_pending := false
+	for command in session.world.pending_commands:
+		if command.type != &"plan":
+			continue
+		var queued: Buildings.Preview = _pending.get(command.sequence)
+		if queued == null:
+			queued = session.buildings.preview(command.building_def_id, command.cell, command.turns)
+		if queued.result != &"accepted":
+			continue
+		has_pending = true
+		for tile in queued.cells:
+			occupied[tile] = true
+		for door in queued.entrances:
+			queued_doors[door] = true
+		if queued.entrances.is_empty():
+			goals.append_array(queued.cells)
+		else:
+			blocked.append_array(queued.cells)
+			goals.append_array(queued.entrances)
+	if not has_pending:
+		return candidate
+	for tile in candidate.cells:
+		if occupied.has(tile):
+			candidate.result = &"occupied"
+			return candidate
+		if queued_doors.has(tile):
+			candidate.result = &"invalid_entrance"
+			return candidate
+	for door in candidate.entrances:
+		if blocked.has(door):
+			candidate.result = &"invalid_entrance"
+			return candidate
+	if candidate.entrances.is_empty():
+		goals.append_array(candidate.cells)
+	else:
+		blocked.append_array(candidate.cells)
+		goals.append_array(candidate.entrances)
+	for building in session.world.buildings.values():
+		goals.append_array(building.entrances)
+		if building.def_id == &"field":
+			goals.append_array(building.cells)
+	for salvage in session.world.salvage_sites.values():
+		goals.append(salvage.access_cell())
+	if not session.navigation.connected_after_block(session.world.warehouse_access, goals, blocked):
+		candidate.result = &"disconnected"
+	return candidate
 
 
 func _pick(screen: Vector2) -> void:
@@ -292,7 +354,7 @@ func _process(_delta: float) -> void:
 		if _tracking:
 			_pick(get_viewport().get_mouse_position())
 		if _dirty or session.world.tick - _last_tick >= 6:
-			plan = session.buildings.preview(kind, cell, turns)
+			plan = _preview_with_pending()
 			_last_tick = session.world.tick
 			_dirty = false
 	queue_redraw()
@@ -471,7 +533,7 @@ func _draw() -> void:
 		draw_set_transform(Vector2(58, 52))
 	draw_rect(Rect2(Vector2(12, 12), $Legend.size), Color("16232ef5"))
 	_label(Vector2(26, 38), tr("%s   ·   Deski: %d   ·   Plany: %d") % [tr(definition.name_key), cost, world.buildings.size()], GOLD)
-	var controls := tr("Kliknij miejsce na mapie. Obrót i anulowanie znajdziesz po lewej.") if _sandbox else tr("Tab  Zmień     R  Obróć     LPM  Zatwierdź     Esc  Wyjdź")
+	var controls := tr("LPM: plan · Shift+LPM: kolejne · R: obrót · Esc: koniec") if _sandbox else tr("Tab  Zmień     R  Obróć     LPM  Zatwierdź     Esc  Wyjdź")
 	_label(Vector2(26, 65), controls, Color.WHITE)
 	_label(Vector2(26, 91), _notice if _notice != "" else _reason(plan.result), BLUE if _notice != "" else color)
 	_label(Vector2(312, 91), tr("Żółte pole oznacza wejście"), GOLD)

@@ -110,7 +110,7 @@ static func panel(scene: Node) -> String:
 		return "Citizen tab or membership column missing."
 	var id := int(first.get_metadata(0))
 	var unit := s.world.character(id)
-	if first.get_text(0) != unit.character_name or first.get_text(1) != "%d/%d" % [unit.health, unit.max_health()] \
+	if first.get_text(0) != unit.display_name() or first.get_text(1) != "%d/%d" % [unit.health, unit.max_health()] \
 			or first.get_text(2).is_empty() or first.get_text(3).is_empty() or first.get_text(4).is_empty():
 		return "Citizen readout is incomplete."
 	_click_cell(city, first, City.PARTY_CHECK_COLUMN, true)

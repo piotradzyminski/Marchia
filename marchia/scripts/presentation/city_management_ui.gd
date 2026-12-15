@@ -5,9 +5,11 @@ const Selection := preload("res://scripts/presentation/selection.gd")
 const Plans := preload("res://scenes/debug/building_plans.gd")
 const Work := preload("res://scripts/presentation/work_panel.gd")
 const Skills := Model.State.Skills
-const CATEGORY_NAMES := {&"housing": "Mieszkalne", &"storage": "Magazynowe",
-	&"extraction": "Wydobywcze", &"production": "Produkcyjne", &"infrastructure": "Infrastruktura",
-	&"other": "Pozostałe", &"material": "Materiały i zapasy", &"equipment": "Wyposażenie"}
+const CATEGORY_NAMES := {&"housing": "Mieszkalne", &"food": "Żywność",
+	&"resources": "Surowce", &"industry": "Przemysł", &"storage": "Magazynowanie",
+	&"infrastructure": "Infrastruktura", &"other": "Pozostałe",
+	&"material": "Materiały i zapasy", &"equipment": "Wyposażenie"}
+const BUILD_CATEGORY_ORDER: Array[StringName] = [&"housing", &"food", &"resources", &"industry", &"storage", &"infrastructure", &"other"]
 const STATUS_NAMES := {&"no_worker": "Brak pracownika", &"output_full": "Brak miejsca w magazynie",
 	&"no_input": "Brak surowców", &"depleted": "Brak surowców (wyczerpane źródło)",
 	&"source_busy": "Źródło zarezerwowane", &"target_reached": "Osiągnięto docelowy zapas",
@@ -49,6 +51,7 @@ var category_filter: OptionButton
 var sort_filter: OptionButton
 var search_filter: LineEdit
 var _last_rows: Array[Dictionary] = []
+var _build_expanded: Dictionary[StringName, bool] = {}
 var _refresh_elapsed := 0.0
 
 
@@ -137,6 +140,7 @@ func _ready() -> void:
 	table.select_mode = Tree.SELECT_ROW
 	table.size_flags_vertical = Control.SIZE_EXPAND_FILL
 	table.item_selected.connect(_update_build_button)
+	table.item_collapsed.connect(_remember_build_group)
 	table.item_activated.connect(_activate_row)
 	table.item_mouse_selected.connect(_party_row_clicked)
 	table.item_edited.connect(_party_member_edited)
@@ -302,8 +306,8 @@ func _configure() -> void:
 			roles.merge(Work.ROLES)
 			role_filter = _option("Profesja", roles)
 			housing_filter = _option("Zamieszkanie", {&"all": "Każde zamieszkanie", &"housed": "Z domem", &"homeless": "Bez domu"})
-			age_filter = _option("Wiek", {&"all": "Wiek — brak danych"})
-			age_filter.disabled = true
+			age_filter = _option("Wiek", {&"all": "Każdy wiek", &"under18": "Poniżej 18 lat",
+				&"18_25": "18–25 lat", &"26_35": "26–35 lat", &"36_50": "36–50 lat", &"51_plus": "51+ lat"})
 			var skill_choices := {&"all": "Wszystkie umiejętności"}
 			for id: StringName in Skills.DEFINITIONS:
 				var definition := Skills.definition(id)
@@ -314,16 +318,18 @@ func _configure() -> void:
 				&"10": "Poziom ≥ 10", &"25": "Poziom ≥ 25", &"50": "Poziom ≥ 50",
 				&"75": "Poziom ≥ 75", &"95": "Poziom ≥ 95", &"100": "Poziom = 100"})
 			skill_min_filter.disabled = true
-			notice.text = tr("Umiejętności niezależne od profesji. Wiek: brak danych; EXP za pracę w kolejnym etapie.")
-			_columns(["Mieszkaniec", "Wiek", "Profesja", "Umiejętności", "Zamieszkanie"], [2, 1, 2, 2, 2])
+			notice.text = tr("Umiejętności niezależne od profesji. Wiek początkowy; starzenie jeszcze nieaktywne.")
+			_columns(["Mieszkaniec", "Profesja", "Umiejętności", "Zamieszkanie"], [3, 2, 2, 2])
 		&"party":
 			_columns(["Obywatel", "HP", "Profesja", "Wyposażenie", "Zajęcie", "W drużynie"], [3, 1, 2, 3, 4, 2])
 		&"build":
-			category_filter = _option("Przeznaczenie", {&"all": "Wszystkie budynki", &"housing": CATEGORY_NAMES[&"housing"],
-				&"production": CATEGORY_NAMES[&"production"], &"extraction": CATEGORY_NAMES[&"extraction"],
-				&"storage": CATEGORY_NAMES[&"storage"], &"infrastructure": CATEGORY_NAMES[&"infrastructure"],
-				&"other": CATEGORY_NAMES[&"other"]})
-			_columns(["Budynek", "Przeznaczenie", "Koszt budowy"], [3, 2, 3])
+			var choices := {&"all": "Wszystkie budynki"}
+			for category in BUILD_CATEGORY_ORDER:
+				if not model.catalog(category).is_empty():
+					choices[category] = CATEGORY_NAMES[category]
+			category_filter = _option("Przeznaczenie", choices)
+			_columns(["Budynek", "Koszt budowy"], [3, 2])
+			notice.text = tr("Rozwiń kategorię i wybierz budynek. Shift + LPM pozwala stawiać kolejne plany.")
 		&"goods":
 			match goods_tab:
 				0:
@@ -377,10 +383,10 @@ func _population_rows() -> Array[Dictionary]:
 	var rows: Array[Dictionary] = []
 	var skill := _value(skill_filter)
 	var minimum := int(String(_value(skill_min_filter)))
-	for unit in model.residents(_value(role_filter), _value(housing_filter), skill, minimum):
+	for unit in model.residents(_value(role_filter), _value(housing_filter), skill, minimum, _value(age_filter)):
 		var role: StringName = unit.role
 		var role_name := tr(Work.FEMALE_ROLES.get(role, Work.ROLES.get(role, String(role)))) if unit.female else tr(Work.ROLES.get(role, String(role)))
-		rows.append(_row(["%s (#%d)" % [unit.name, unit.id], "—", role_name if role else tr("Bez profesji"), _skill_summary(unit.skills, skill),
+		rows.append(_row([String(unit.display_name), role_name if role else tr("Bez profesji"), _skill_summary(unit.skills, skill),
 			"%s #%d" % [_building(&"hut"), unit.home] if unit.home else tr("Bez domu")], unit.id))
 	return rows
 
@@ -405,7 +411,7 @@ func _party_rows() -> Array[Dictionary]:
 			var item: StringName = unit.equipment.get(slot, &"")
 			if not item.is_empty():
 				gear.append(_item(item))
-		var row := _row([unit.character_name, "%d/%d" % [unit.health, unit.max_health()],
+		var row := _row([unit.display_name(), "%d/%d" % [unit.health, unit.max_health()],
 			role_name if role else tr("Bez profesji"), ", ".join(gear) if not gear.is_empty() else tr("Brak"),
 			panel._status(unit), ""], id)
 		row["member"] = included
@@ -433,8 +439,42 @@ func _skill_summary(levels: Dictionary, selected: StringName) -> String:
 func _build_rows() -> Array[Dictionary]:
 	var rows: Array[Dictionary] = []
 	for entry in model.catalog(_value(category_filter)):
-		rows.append(_row([tr(entry.name), tr(CATEGORY_NAMES[entry.category]), _stock_text(entry.cost)], entry.id))
+		var row := _row([tr(entry.name), _stock_text(entry.cost)], entry.id)
+		row["category"] = entry.category
+		rows.append(row)
 	return rows
+
+
+# The category is presentation only. Only leaf items carry building IDs.
+func _remember_build_group(item: TreeItem) -> void:
+	if mode == &"build" and item != null and item.get_metadata(0) == null:
+		var category: Variant = item.get_metadata(1)
+		if category != null:
+			_build_expanded[StringName(category)] = not item.collapsed
+			_update_build_button()
+
+
+func _render_build_groups(root: TreeItem, rows: Array[Dictionary], previous: Variant) -> void:
+	var chosen := _value(category_filter)
+	for category in BUILD_CATEGORY_ORDER:
+		var children := rows.filter(func(row: Dictionary) -> bool: return row.category == category)
+		if children.is_empty():
+			continue
+		var header := table.create_item(root)
+		header.set_text(0, "%s (%d)" % [tr(CATEGORY_NAMES[category]), children.size()])
+		header.set_metadata(1, category)
+		header.set_custom_color(0, Color("ffda91"))
+		header.set_selectable(0, false)
+		header.set_selectable(1, false)
+		for row in children:
+			var item := table.create_item(header)
+			item.set_metadata(0, row.id)
+			for col in row.cells.size():
+				item.set_text(col, row.cells[col])
+				item.set_tooltip_text(col, row.cells[col])
+			if previous != null and row.id == previous and bool(_build_expanded.get(category, chosen != &"all")):
+				item.select(0)
+		header.collapsed = not bool(_build_expanded.get(category, chosen != &"all"))
 
 
 func _goods_rows() -> Array[Dictionary]:
@@ -513,6 +553,10 @@ func _refresh(force := false) -> void:
 	var previous: Variant = selected.get_metadata(0) if selected != null else null
 	table.clear()
 	var root := table.create_item()
+	if mode == &"build":
+		_render_build_groups(root, rows, previous)
+		_update_build_button()
+		return
 	for row in rows:
 		var item := table.create_item(root)
 		item.set_metadata(0, row.id)
@@ -529,8 +573,18 @@ func _refresh(force := false) -> void:
 	_update_build_button()
 
 
+func _selected_build_id() -> StringName:
+	if mode != &"build":
+		return &""
+	var item := table.get_selected()
+	if item == null or item.get_metadata(0) == null or item.get_parent() == null or item.get_parent().collapsed:
+		return &""
+	var id := StringName(item.get_metadata(0))
+	return id if Model.Buildings.DEFINITIONS.has(id) else &""
+
+
 func _update_build_button() -> void:
-	build_button.disabled = mode != &"build" or table.get_selected() == null
+	build_button.disabled = _selected_build_id().is_empty()
 
 
 func _activate_row() -> void:
@@ -538,7 +592,8 @@ func _activate_row() -> void:
 	if item == null:
 		return
 	if mode == &"build":
-		if plans.begin_placement(StringName(item.get_metadata(0))):
+		var id := _selected_build_id()
+		if not id.is_empty() and plans.begin_placement(id):
 			_close()
 	elif mode == &"population":
 		if selection.focus_worker(int(item.get_metadata(0))):
