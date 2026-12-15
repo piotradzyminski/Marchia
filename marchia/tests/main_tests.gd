@@ -23,6 +23,10 @@ static func sandbox(scene: Node) -> String:
 		return "Sandbox terrain, collision and navigation dimensions differ."
 	if not s.obstacles.is_empty() or not s.navigation.is_walkable(Vector2(-3, -1)) or not s.navigation.is_walkable(Vector2(17.5, 15.5)):
 		return "Sandbox has obsolete obstacles or inaccessible extension."
+	for rock in ["TallRock", "LowRock", "SmallRock"]:
+		var obstacle := scene.get_node_or_null("WorldView/Terrain/" + rock) as MeshInstance3D
+		if obstacle != null and obstacle.mesh != null and obstacle.is_visible_in_tree():
+			return "Sandbox still renders " + rock
 	var women := 0
 	for id in w.character_ids():
 		var unit := w.character(id)
