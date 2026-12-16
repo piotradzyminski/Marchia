@@ -23,6 +23,12 @@ const PROFESSIONS := {
 	&"woodcutter": preload("res://resources/professions/woodcutter.tres"),
 	&"builder": preload("res://resources/professions/builder.tres"),
 	&"carrier": preload("res://resources/professions/carrier.tres"),
+	&"brickmaker": preload("res://resources/professions/brickmaker.tres"),
+	&"potter": preload("res://resources/professions/potter.tres"),
+	&"stonemason": preload("res://resources/professions/stonemason.tres"),
+	&"carpenter": preload("res://resources/professions/carpenter.tres"),
+	&"bowyer": preload("res://resources/professions/bowyer.tres"),
+	&"armorer": preload("res://resources/professions/armorer.tres"),
 }
 const SEARCH_LIMIT := 32
 const PLAN_INTERVAL := 6
@@ -297,7 +303,7 @@ func _sync_site_jobs(unit: State.CharacterState) -> void:
 		return
 	var site: State.BuildingState = _world.buildings.get(unit.assignment)
 	var drawing := unit.profession_id == &"carrier" and logistics.is_well(unit.assignment)
-	if drawing or unit.profession_id in [&"miner", &"blacksmith", &"woodcutter", &"craftsman", &"farmer", &"miller", &"baker"]:
+	if drawing or unit.profession_id in [&"miner", &"blacksmith", &"woodcutter", &"craftsman", &"farmer", &"miller", &"baker", &"brickmaker", &"potter", &"stonemason", &"carpenter", &"bowyer", &"armorer"]:
 		var recipe := production.recipe_for(unit.assignment)
 		if recipe == null or not recipe.accepts(unit.profession_id):
 			unit.idle_reason = &"invalid_target"

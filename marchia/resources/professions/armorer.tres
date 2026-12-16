@@ -1,0 +1,8 @@
+[gd_resource type="Resource" script_class="ProfessionDef" format=3]
+
+[ext_resource type="Script" path="res://scripts/content/profession_def.gd" id="1_def"]
+
+[resource]
+script = ExtResource("1_def")
+id = &"armorer"
+job_tags = Array[StringName]([&"produce", &"delivery"])

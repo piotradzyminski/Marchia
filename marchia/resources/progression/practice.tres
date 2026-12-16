@@ -4,9 +4,9 @@
 
 [resource]
 script = ExtResource("1_balance")
-recipe_skills = Dictionary[StringName, StringName]({&"bake_bread": &"baking", &"burn_charcoal": &"charcoal_burning", &"draw_water": &"hauling", &"fell_tree": &"woodcutting", &"forge_spear": &"blacksmithing", &"grind_flour": &"milling", &"harvest_grain": &"farming", &"mine_ore": &"mining", &"saw_planks": &"carpentry", &"smelt_iron": &"smelting"})
-recipe_xp = Dictionary[StringName, int]({&"bake_bread": 200, &"burn_charcoal": 200, &"draw_water": 25, &"fell_tree": 150, &"forge_spear": 400, &"grind_flour": 150, &"harvest_grain": 100, &"mine_ore": 150, &"saw_planks": 300, &"smelt_iron": 300})
-recipe_dex_weights = Dictionary[StringName, int]({&"bake_bread": 50, &"forge_spear": 100, &"saw_planks": 100, &"smelt_iron": 25})
+recipe_skills = Dictionary[StringName, StringName]({&"bake_bread": &"baking", &"burn_charcoal": &"charcoal_burning", &"draw_water": &"hauling", &"fell_tree": &"woodcutting", &"forge_spear": &"blacksmithing", &"grind_flour": &"milling", &"harvest_grain": &"farming", &"mine_ore": &"mining", &"saw_planks": &"carpentry", &"smelt_iron": &"smelting", &"dig_clay": &"mining", &"quarry_stone": &"mining", &"fire_bricks": &"brickmaking", &"fire_tiles": &"brickmaking", &"make_ceramics": &"pottery", &"cut_stone": &"stonecutting", &"make_furniture": &"carpentry", &"make_bow": &"bowmaking", &"make_crossbow": &"bowmaking", &"make_shield": &"armorsmithing"})
+recipe_xp = Dictionary[StringName, int]({&"bake_bread": 200, &"burn_charcoal": 200, &"draw_water": 25, &"fell_tree": 150, &"forge_spear": 400, &"grind_flour": 150, &"harvest_grain": 100, &"mine_ore": 150, &"saw_planks": 300, &"smelt_iron": 300, &"dig_clay": 150, &"quarry_stone": 150, &"fire_bricks": 200, &"fire_tiles": 200, &"make_ceramics": 200, &"cut_stone": 200, &"make_furniture": 300, &"make_bow": 300, &"make_crossbow": 400, &"make_shield": 300})
+recipe_dex_weights = Dictionary[StringName, int]({&"bake_bread": 50, &"forge_spear": 100, &"saw_planks": 100, &"smelt_iron": 25, &"fire_bricks": 20, &"fire_tiles": 20, &"make_ceramics": 75, &"cut_stone": 50, &"make_furniture": 100, &"make_bow": 100, &"make_crossbow": 100, &"make_shield": 75})
 delivery_xp = 25
 construction_xp_per_minute = 10
 construction_dex_weight = 20

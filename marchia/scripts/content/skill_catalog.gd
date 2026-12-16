@@ -15,6 +15,10 @@ const DEFINITIONS := {
 	&"charcoal_burning": preload("res://resources/skills/charcoal_burning.tres"),
 	&"smelting": preload("res://resources/skills/smelting.tres"),
 	&"armorsmithing": preload("res://resources/skills/armorsmithing.tres"),
+	&"brickmaking": preload("res://resources/skills/brickmaking.tres"),
+	&"pottery": preload("res://resources/skills/pottery.tres"),
+	&"stonecutting": preload("res://resources/skills/stonecutting.tres"),
+	&"bowmaking": preload("res://resources/skills/bowmaking.tres"),
 }
 
 

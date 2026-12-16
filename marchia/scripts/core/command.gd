@@ -7,6 +7,7 @@ var squad_revision := 0
 var formation_anchor := Vector2.INF
 var formation_id: StringName
 var building_def_id: StringName
+var selected_recipe_id: StringName
 var profession_id: StringName
 var assignment := 0
 var production_paused := false

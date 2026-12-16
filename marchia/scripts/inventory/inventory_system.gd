@@ -18,6 +18,15 @@ const ITEMS := [
 	preload("res://resources/items/shield.tres"),
 	preload("res://resources/items/spear.tres"),
 	preload("res://resources/items/long_spear.tres"),
+	preload("res://resources/items/clay.tres"),
+	preload("res://resources/items/brick.tres"),
+	preload("res://resources/items/tile.tres"),
+	preload("res://resources/items/ceramic.tres"),
+	preload("res://resources/items/stone.tres"),
+	preload("res://resources/items/stone_block.tres"),
+	preload("res://resources/items/furniture.tres"),
+	preload("res://resources/items/bow.tres"),
+	preload("res://resources/items/crossbow.tres"),
 ]
 const SOURCES := [&"production", &"import", &"reward", &"extraction"]
 const SINKS := [&"recipe", &"consumption", &"export", &"destruction", &"construction"]

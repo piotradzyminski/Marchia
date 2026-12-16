@@ -18,6 +18,16 @@ const RECIPES := {
 	&"forge_spear": preload("res://resources/recipes/forge_spear.tres"),
 	&"draw_water": preload("res://resources/recipes/draw_water.tres"),
 	&"fell_tree": preload("res://resources/recipes/fell_tree.tres"),
+	&"dig_clay": preload("res://resources/recipes/dig_clay.tres"),
+	&"quarry_stone": preload("res://resources/recipes/quarry_stone.tres"),
+	&"fire_bricks": preload("res://resources/recipes/fire_bricks.tres"),
+	&"fire_tiles": preload("res://resources/recipes/fire_tiles.tres"),
+	&"make_ceramics": preload("res://resources/recipes/make_ceramics.tres"),
+	&"cut_stone": preload("res://resources/recipes/cut_stone.tres"),
+	&"make_furniture": preload("res://resources/recipes/make_furniture.tres"),
+	&"make_bow": preload("res://resources/recipes/make_bow.tres"),
+	&"make_crossbow": preload("res://resources/recipes/make_crossbow.tres"),
+	&"make_shield": preload("res://resources/recipes/make_shield.tres"),
 }
 
 var _world: State
@@ -32,7 +42,7 @@ func _init(world: State, inventory: Inventory, ticks_per_minute: int) -> void:
 
 
 func create_source(kind: StringName, quantity: int) -> int:
-	if kind not in [&"tree", &"ore_deposit"] or quantity <= 0:
+	if kind not in [&"tree", &"ore_deposit", &"clay_deposit", &"stone_deposit"] or quantity <= 0:
 		return 0
 	var node := State.ResourceNodeState.new()
 	node.id = _world._allocate_id()
@@ -74,6 +84,13 @@ func configure(id: int, recipe_id: StringName, source_id := 0) -> bool:
 		return false
 	if store.used_capacity + store.reserved_in_capacity > load_in * BUFFER_CYCLES or output.used_capacity + output.reserved_in_capacity > load_out * BUFFER_CYCLES:
 		return false
+	if site.recipe_id != recipe_id:
+		for item in store.stacks:
+			if store.stacks[item] > 0 and not recipe.inputs.has(item):
+				return false
+		for item in output.stacks:
+			if output.stacks[item] > 0 and not recipe.outputs.has(item):
+				return false
 	if site.cycle_id:
 		if site.recipe_id == recipe_id and site.resource_id == source_id:
 			return true
@@ -84,7 +101,7 @@ func configure(id: int, recipe_id: StringName, source_id := 0) -> bool:
 		site.stock_target = 0
 	site.recipe_id = recipe_id
 	site.resource_id = source_id
-	store.capacity = load_in * BUFFER_CYCLES
+	store.capacity = maxi(1, load_in * BUFFER_CYCLES)
 	output.capacity = load_out * BUFFER_CYCLES
 	site.input_targets = recipe.inputs.duplicate()
 	for item in site.input_targets:
@@ -94,6 +111,26 @@ func configure(id: int, recipe_id: StringName, source_id := 0) -> bool:
 	output.allowed_goods.assign(recipe.outputs.keys())
 	return true
 
+
+
+func can_select_recipe(id: int, recipe_id: StringName) -> bool:
+	var site: State.BuildingState = _world.buildings.get(id)
+	var recipe: Recipe = RECIPES.get(recipe_id)
+	if site == null or site.stage != &"operational" or site.owner_id != State.PLAYER_ID \
+			or recipe == null or not recipe.is_valid() or not recipe.building_tags.has(site.def_id) \
+			or recipe.source_kind != &"":
+		return false
+	var input := _world.inventory(site.input_inventory_id)
+	var output := _world.inventory(site.output_inventory_id)
+	if input == null or output == null:
+		return false
+	for item in input.stacks:
+		if input.stacks[item] > 0 and not recipe.inputs.has(item):
+			return false
+	for item in output.stacks:
+		if output.stacks[item] > 0 and not recipe.outputs.has(item):
+			return false
+	return true
 
 func recipe_for(id: int) -> Recipe:
 	var site: State.BuildingState = _world.buildings.get(id)

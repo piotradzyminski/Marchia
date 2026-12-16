@@ -240,6 +240,8 @@ var assigned_workers: Dictionary[int, Dictionary] = {}
 var warehouse_id := 0
 var forest_id := 0
 var deposit_id := 0
+var clay_deposit_id := 0
+var stone_deposit_id := 0
 var recovery_points: Dictionary[int, Vector2] = {}
 var warehouse_access: Vector2i
 var reservations: Dictionary[int, ReservationBundle] = {}

@@ -3,20 +3,27 @@ extends PanelContainer
 const Selection := preload("res://scripts/presentation/selection.gd")
 const State := preload("res://scripts/core/world_state.gd")
 const Buildings := preload("res://scripts/buildings/building_system.gd")
+const Production := preload("res://scripts/production/production_system.gd")
 const ROLES := {&"builder": "Budowniczy", &"carrier": "Tragarz", &"woodcutter": "Drwal", &"craftsman": "Rzemieślnik",
-	&"farmer": "Rolnik", &"miller": "Młynarz", &"baker": "Piekarz", &"miner": "Górnik", &"blacksmith": "Kowal"}
+	&"farmer": "Rolnik", &"miller": "Młynarz", &"baker": "Piekarz", &"miner": "Górnik", &"blacksmith": "Kowal", &"brickmaker": "Ceglarz", &"potter": "Garncarz", &"stonemason": "Kamieniarz",
+	&"carpenter": "Stolarz", &"bowyer": "Łuczarz", &"armorer": "Płatnerz"}
 const FEMALE_ROLES := {&"carrier": "Tragarka", &"farmer": "Rolniczka", &"baker": "Piekarka"}
 const HINTS := {&"builder": "Kliknij plan budowy.", &"carrier": "Kliknij studnię, magazyn, warsztat lub plan.",
 	&"farmer": "Kliknij pole.", &"miller": "Kliknij młyn.", &"baker": "Kliknij piekarnię.",
 	&"woodcutter": "Kliknij obóz drwali lub tartak.", &"craftsman": "Kliknij tartak, węglarnię lub hutę.",
-	&"miner": "Kliknij kopalnię.", &"blacksmith": "Kliknij kuźnię."}
+	&"miner": "Kliknij kopalnię.", &"blacksmith": "Kliknij kuźnię.", &"brickmaker": "Kliknij cegielnię.",
+	&"potter": "Kliknij garncarnię.", &"stonemason": "Kliknij warsztat kamieniarza.",
+	&"carpenter": "Kliknij stolarnię.", &"bowyer": "Kliknij warsztat łuczarza.",
+	&"armorer": "Kliknij warsztat płatnerza."}
 
 const GOLD := Color("ffda91")
 const UNIT_TABS := ["Potrzeby", "Profesja", "Umiejętności", "Informacje"]
 const SITE_TABS := ["Mieszkańcy", "Pracownicy", "Produkcja", "Dostawy"]
 const ITEMS := {&"wood": "Drewno", &"plank": "Deski", &"shield": "Tarcza", &"spear": "Włócznia", &"long_spear": "Długa włócznia",
 	&"grain": "Zboże", &"flour": "Mąka", &"bread": "Chleb", &"water": "Woda",
-	&"ore": "Ruda", &"iron": "Żelazo", &"charcoal": "Węgiel drzewny"}
+	&"ore": "Ruda", &"iron": "Żelazo", &"charcoal": "Węgiel drzewny", &"clay": "Glina", &"brick": "Cegły", &"tile": "Dachówki",
+	&"ceramic": "Ceramika", &"stone": "Kamień", &"stone_block": "Bloki kamienne",
+	&"furniture": "Meble", &"bow": "Łuk", &"crossbow": "Kusza"}
 const SLOTS := {&"head": "Głowa", &"torso": "Tułów", &"off_hand": "Lewa ręka", &"main_hand": "Prawa ręka", &"legs": "Nogi"}
 
 @onready var selection: Selection = $"../Selection"
@@ -53,6 +60,8 @@ var _shown_pause := false
 var _target_box := VBoxContainer.new()
 var _target_label := Label.new()
 var _target_buttons := HBoxContainer.new()
+var _recipe_picker := OptionButton.new()
+var _picker_site := 0
 var _shown_target := 0
 var _pack_tab := 0
 var _members: Dictionary = {}
@@ -126,6 +135,9 @@ func _ready() -> void:
 	_controls.add_child(caption)
 	_controls.add_child(_priorities)
 	_priorities.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	_recipe_picker.tooltip_text = tr("Wybierz produkt warsztatu. Najpierw odbierz stare wejścia i produkty, jeśli blokują zmianę.")
+	_recipe_picker.item_selected.connect(_select_recipe)
+	_controls.add_child(_recipe_picker)
 	for label in ["Niski", "Normalny", "Wysoki", "Pilny"]:
 		var index := _priorities.get_child_count()
 		var button := _button("Priority%d" % index, tr(label))
@@ -254,6 +266,7 @@ func _reset() -> void:
 	_site_id = 0
 	_members.clear()
 	_staff_site = 0
+	_picker_site = 0
 	_track(0)
 	hide()
 	session.runner.command_processed.connect(_processed)
@@ -513,6 +526,36 @@ func _adjust_target(change: int) -> void:
 		_shown_target = target
 
 
+func _select_recipe(index: int) -> void:
+	if _site_id <= 0 or index < 0:
+		return
+	var id := StringName(_recipe_picker.get_item_metadata(index))
+	if session.runner.submit_recipe(_site_id, id) != &"accepted":
+		_error = tr("Nie można zmienić receptury. Odbierz poprzednie zapasy z warsztatu.")
+		_picker_site = 0
+
+func _refresh_recipe_picker(site: State.BuildingState) -> void:
+	if site == null or site.stage != &"operational":
+		_recipe_picker.hide()
+		return
+	if _picker_site != site.id:
+		_picker_site = site.id
+		_recipe_picker.clear()
+		for recipe_id: StringName in Production.RECIPES:
+			var recipe = Production.RECIPES[recipe_id]
+			if not recipe.building_tags.has(site.def_id):
+				continue
+			var labels := PackedStringArray()
+			for item in recipe.outputs:
+				labels.append(_item(item))
+			_recipe_picker.add_item(", ".join(labels))
+			_recipe_picker.set_item_metadata(_recipe_picker.item_count - 1, recipe_id)
+	_recipe_picker.visible = _recipe_picker.item_count > 1
+	for i in _recipe_picker.item_count:
+		if _recipe_picker.get_item_metadata(i) == site.recipe_id:
+			_recipe_picker.select(i)
+			break
+
 func _toggle_cycle() -> void:
 	session.runner.submit_production(_site_id, not _shown_pause, _shown_priority)
 	_show_settings(session.world.buildings.get(_site_id))
@@ -536,6 +579,7 @@ func _show_settings(site: State.BuildingState) -> void:
 		if command.type == &"set_stock_target" and command.assignment == site.id:
 			_shown_target = command.stock_target
 	var recipe := session.production.recipe_for(site.id)
+	_refresh_recipe_picker(site)
 	var count := session.production.projected_stock(recipe.outputs.keys()[0])
 	_target_label.text = tr("Zapas / cel: %d / %s") % [count, str(_shown_target) if _shown_target else "∞"]
 	_highlight(_priorities, _shown_priority + 1)
@@ -561,9 +605,9 @@ func _production(site: State.BuildingState) -> String:
 		extra += " / " + tr(ROLES[role])
 	if site.resource_id and session.world.resource_nodes.has(site.resource_id):
 		var node := session.world.resource_nodes[site.resource_id]
-		var mine := node.kind == &"ore_deposit"
-		inputs.append(tr("1 × Partia złoża") if mine else tr("1 × Drzewo"))
-		extra += "\n" + (tr("Pozostałe partie złoża: %d") if mine else tr("Drzewa w lesie: %d")) % node.remaining
+		var deposit := node.kind in [&"ore_deposit", &"clay_deposit", &"stone_deposit"]
+		inputs.append(tr("1 × Partia złoża") if deposit else tr("1 × Drzewo"))
+		extra += "\n" + (tr("Pozostałe partie złoża: %d") if deposit else tr("Drzewa w lesie: %d")) % node.remaining
 	var text := "[color=#8bddca]%s  →  %s[/color]\n" % [", ".join(inputs), ", ".join(outputs)]
 	if site.production_paused:
 		text += tr("Wstrzymano") + " · "

@@ -12,6 +12,9 @@ const CATEGORIES := {
 	&"field": &"food", &"mill": &"food", &"bakery": &"food",
 	&"sawmill": &"industry", &"charcoal_kiln": &"industry", &"smelter": &"industry",
 	&"forge": &"industry",
+	&"clay_pit": &"resources", &"quarry": &"resources",
+	&"brick_kiln": &"industry", &"pottery": &"industry", &"stonecutter": &"industry",
+	&"carpenter_shop": &"industry", &"bowyer_shop": &"industry", &"armorer_shop": &"industry",
 }
 
 var session: Session

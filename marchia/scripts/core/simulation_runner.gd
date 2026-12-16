@@ -99,6 +99,12 @@ func submit_assignment(id: int, profession: StringName, destination: int = 0, re
 	return submit(command)
 
 
+func submit_recipe(id: int, recipe_id: StringName) -> StringName:
+	var command := Order.new(State.PLAYER_ID, &"set_recipe", [], Vector2.ZERO)
+	command.assignment = id
+	command.selected_recipe_id = recipe_id
+	return submit(command)
+
 func submit_stock_target(id: int, target: int) -> StringName:
 	var command := Order.new(State.PLAYER_ID, &"set_stock_target", [], Vector2.ZERO)
 	command.assignment = id
@@ -146,6 +152,7 @@ func submit(command: Order) -> StringName:
 	queued.formation_id = command.formation_id
 	queued.front = command.front
 	queued.building_def_id = command.building_def_id
+	queued.selected_recipe_id = command.selected_recipe_id
 	queued.cell = command.cell
 	queued.turns = command.turns
 	queued.profession_id = command.profession_id
@@ -160,6 +167,10 @@ func submit(command: Order) -> StringName:
 
 
 func _validate(command: Order) -> StringName:
+	if command != null and command.type == &"set_recipe":
+		if jobs == null or jobs.production == null or command.issuer_id != State.PLAYER_ID or not command.entity_ids.is_empty():
+			return &"invalid_command"
+		return &"accepted" if jobs.production.can_select_recipe(command.assignment, command.selected_recipe_id) else &"invalid_target"
 	if command != null and command.type in [&"set_production", &"set_stock_target"]:
 		if jobs == null or jobs.production == null or command.issuer_id != State.PLAYER_ID or not command.entity_ids.is_empty() \
 				or command.site_priority < -1 or command.site_priority > 2 or command.stock_target < 0:
@@ -266,6 +277,11 @@ func step() -> void:
 			continue
 		# Ownership or membership may have changed since submission.
 		var result := _validate(command)
+		if command.type == &"set_recipe":
+			if result == &"accepted":
+				result = &"accepted" if jobs.production.configure(command.assignment, command.selected_recipe_id) else &"invalid_target"
+			results.append(result)
+			continue
 		if command.type == &"set_stock_target":
 			if result == &"accepted":
 				_world.buildings[command.assignment].stock_target = command.stock_target

@@ -25,6 +25,8 @@ const Characters := preload("res://scripts/characters/character_system.gd")
 var production: Production
 @export_range(1, 1000) var starting_trees := 3
 @export_range(1, 1000) var starting_ore_batches := 32
+@export_range(1, 1000) var starting_clay_batches := 32
+@export_range(1, 1000) var starting_stone_batches := 32
 @export var forest_cells := Rect2i()
 var buildings: Buildings
 var world := State.new()
@@ -115,6 +117,26 @@ func _open_workplace(id: int) -> void:
 			production.configure(id, &"draw_water")
 		&"sawmill":
 			production.configure(id, &"saw_planks")
+		&"clay_pit":
+			if not world.clay_deposit_id:
+				world.clay_deposit_id = production.create_source(&"clay_deposit", starting_clay_batches)
+			production.configure(id, &"dig_clay", world.clay_deposit_id)
+		&"quarry":
+			if not world.stone_deposit_id:
+				world.stone_deposit_id = production.create_source(&"stone_deposit", starting_stone_batches)
+			production.configure(id, &"quarry_stone", world.stone_deposit_id)
+		&"brick_kiln":
+			production.configure(id, &"fire_bricks")
+		&"pottery":
+			production.configure(id, &"make_ceramics")
+		&"stonecutter":
+			production.configure(id, &"cut_stone")
+		&"carpenter_shop":
+			production.configure(id, &"make_furniture")
+		&"bowyer_shop":
+			production.configure(id, &"make_bow")
+		&"armorer_shop":
+			production.configure(id, &"make_shield")
 		&"logging_camp":
 			# One finite forest for the construction sandbox, shared across camps.
 			if not world.forest_id:
