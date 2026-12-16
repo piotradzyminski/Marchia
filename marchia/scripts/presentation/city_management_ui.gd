@@ -142,7 +142,7 @@ func _ready() -> void:
 	table.item_selected.connect(_update_build_button)
 	table.item_collapsed.connect(_remember_build_group)
 	table.item_activated.connect(_activate_row)
-	table.item_mouse_selected.connect(_party_row_clicked)
+	table.gui_input.connect(_party_row_clicked)
 	table.item_edited.connect(_party_member_edited)
 	body.add_child(table)
 	build_button.text = tr("Wybierz budynek")
@@ -231,9 +231,12 @@ func _select_party() -> void:
 		_close()
 
 
-func _party_row_clicked(position: Vector2, mouse_button_index: int) -> void:
+func _party_row_clicked(event: InputEvent) -> void:
+	if mode != &"party" or not event is InputEventMouseButton or not event.pressed or event.button_index != MOUSE_BUTTON_LEFT:
+		return
+	var position: Vector2 = event.position
 	# Checkbox clicks only edit membership; the name is the navigation target.
-	if mode != &"party" or mouse_button_index != MOUSE_BUTTON_LEFT or table.get_column_at_position(position) != 0:
+	if table.get_column_at_position(position) != 0:
 		return
 	var item := table.get_item_at_position(position)
 	if item != null and selection.focus_worker(int(item.get_metadata(0))):

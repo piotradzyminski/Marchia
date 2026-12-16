@@ -44,7 +44,9 @@ static func age_and_categories(scene: Node) -> String:
 		return "Age changed during gameplay or starting ages are not reproducible."
 	var expected := {
 		&"housing": [&"hut"], &"food": [&"field", &"mill", &"bakery"],
-		&"resources": [&"logging_camp", &"mine"], &"industry": [&"smelter", &"sawmill", &"charcoal_kiln", &"forge"],
+		&"resources": [&"logging_camp", &"mine", &"clay_pit", &"quarry"],
+		&"industry": [&"smelter", &"sawmill", &"charcoal_kiln", &"forge", &"brick_kiln", &"pottery",
+			&"stonecutter", &"carpenter_shop", &"bowyer_shop", &"armorer_shop"],
 		&"storage": [&"warehouse", &"granary"], &"infrastructure": [&"well"],
 	}
 	var seen := {}

@@ -7,16 +7,19 @@ const State := preload("res://scripts/core/world_state.gd")
 const Inventory := preload("res://scripts/inventory/inventory_system.gd")
 const Entry := Inventory.Entry
 const Buildings := preload("res://scripts/buildings/building_system.gd")
+const Production := preload("res://scripts/production/production_system.gd")
 const Nav := preload("res://scripts/navigation/navigation_service.gd")
 
 var _world: State
 var _inventory: Inventory
 var _nav: Nav
+var _professions: Dictionary
 var _output_tick := -1
 var _output_sites: Array[State.BuildingState] = []
 
 
-func _init(world: State, inventory: Inventory, nav: Nav) -> void:
+func _init(world: State, inventory: Inventory, nav: Nav, professions: Dictionary) -> void:
+	_professions = professions
 	_world = world
 	_inventory = inventory
 	_nav = nav
@@ -72,7 +75,7 @@ func shortage(site: State.BuildingState, item: StringName) -> int:
 func needs_collection(site: State.BuildingState) -> bool:
 	if site == null or site.stage != &"operational" or not site.recipe_id or site.cycle_id:
 		return false
-	var recipe: RecipeDef = preload("res://scripts/production/production_system.gd").RECIPES.get(site.recipe_id)
+	var recipe: RecipeDef = Production.RECIPES.get(site.recipe_id)
 	var output := _output(site)
 	if recipe == null or output == null:
 		return false
@@ -95,7 +98,11 @@ func can_serve(unit: State.CharacterState, destination: int) -> bool:
 	if unit.profession_id == &"carrier":
 		return true
 	var site: State.BuildingState = _world.buildings.get(destination)
-	if unit.profession_id in [&"miner", &"blacksmith", &"woodcutter", &"craftsman", &"miller", &"baker", &"farmer"] and site != null and site.stage == &"operational":
+	if site != null and site.stage == &"operational":
+		var role: ProfessionDef = _professions.get(unit.profession_id)
+		var recipe: RecipeDef = Production.RECIPES.get(site.recipe_id)
+		if role == null or not role.job_tags.has(&"delivery") or recipe == null or not recipe.accepts(role.id):
+			return false
 		var current: State.JobState = _world.jobs.get(unit.active_job_id)
 		if current != null and current.kind == &"delivery" and current.source_id == site.output_inventory_id:
 			return true

@@ -52,7 +52,7 @@ func _tests() -> Array[Callable]:
 	tests.append_array([CityTests.views, CityTests.projections])
 	tests.append_array([PartyTests.membership, PartyTests.panel])
 	tests.append_array([E2Tests.age_and_categories, E2Tests.multi_placement])
-	tests.append_array([ResourceChainTests.resource_catalog, ResourceChainTests.separation])
+	tests.append_array([ResourceChainTests.producer_transport, ResourceChainTests.resource_catalog, ResourceChainTests.separation])
 	tests.append_array([CharacterTests.identity, CharacterTests.health, CharacterTests.agility, CharacterTests.death_delivery, CharacterTests.hud])
 	tests.append_array([SkillTests.definitions, SkillTests.experience, SkillTests.persistence, SkillTests.filters, SkillTests.hud])
 	tests.append_array([HudFixTests.inventory_grid, HudFixTests.personal_drink, HudFixTests.last_water, HudFixTests.drink_from_well])
@@ -74,7 +74,7 @@ func _tests() -> Array[Callable]:
 	tests.append_array([ScenarioTests.building, ScenarioTests.twenty])
 	tests.append_array([InventoryTests.balance, InventoryTests.hands,
 		InventoryTests.validation, InventoryTests.lifecycle])
-	tests.append_array([StorageTests.last_item, StorageTests.atomic_bundle,
+	tests.append_array([StorageTests.catalog_balance, StorageTests.last_item, StorageTests.atomic_bundle,
 		StorageTests.backpack_reservations, StorageTests.storage_validation])
 	tests.append_array([SquadTests.membership, SquadTests.orders, SquadTests.control_group])
 	tests.append_array([FormationTests.geometry, FormationTests.assignment])
@@ -102,7 +102,7 @@ func _tests() -> Array[Callable]:
 		Construction.parallel_sites, Construction.shared_work, Construction.farmers, Construction.partial_build, Construction.eco_t06, Construction.eco_t07, Construction.cancel_work,
 		Construction.cancel_trips, Construction.warehouse_crews, Construction.build_shortcuts])
 	tests.append_array([Economy.eco_t01, Economy.eco_t02, Economy.eco_t03, Economy.eco_t04, Economy.eco_t05])
-	tests.append_array([LogisticsTests.physical_delivery, LogisticsTests.delivery_interrupt,
+	tests.append_array([LogisticsTests.bounded_history, LogisticsTests.physical_delivery, LogisticsTests.delivery_interrupt,
 		LogisticsTests.delivery_loss, LogisticsTests.delivery_death, LogisticsTests.delivery_blocked,
 		LogisticsTests.delivery_competition, LogisticsTests.delivery_capacity, LogisticsTests.delivery_shortcut])
 	return tests

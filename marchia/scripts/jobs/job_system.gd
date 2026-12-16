@@ -30,6 +30,8 @@ const PROFESSIONS := {
 	&"bowyer": preload("res://resources/professions/bowyer.tres"),
 	&"armorer": preload("res://resources/professions/armorer.tres"),
 }
+# Recent results are read by diagnostics and UI after the worker is released.
+const HISTORY_LIMIT := 256
 const SEARCH_LIMIT := 32
 const PLAN_INTERVAL := 6
 const WORK_INTERVAL := 3
@@ -37,6 +39,8 @@ const STALL_TICKS := 150
 const RETRY_TICKS := 90
 const MAX_ATTEMPTS := 3
 
+var _finished_ids: Array[int] = []
+var _history_cursor := 0
 var _world: State
 var _nav: Nav
 var _movement: Motion
@@ -62,7 +66,7 @@ func _init(world: State, nav: Nav, movement: Motion, inventory: Inventory, minut
 	_nav = nav
 	_movement = movement
 	_inventory = inventory
-	logistics = Logistics.new(world, inventory, nav)
+	logistics = Logistics.new(world, inventory, nav, PROFESSIONS)
 	_world.character_removing.connect(_removing)
 
 
@@ -303,7 +307,8 @@ func _sync_site_jobs(unit: State.CharacterState) -> void:
 		return
 	var site: State.BuildingState = _world.buildings.get(unit.assignment)
 	var drawing := unit.profession_id == &"carrier" and logistics.is_well(unit.assignment)
-	if drawing or unit.profession_id in [&"miner", &"blacksmith", &"woodcutter", &"craftsman", &"farmer", &"miller", &"baker", &"brickmaker", &"potter", &"stonemason", &"carpenter", &"bowyer", &"armorer"]:
+	var role: Profession = PROFESSIONS[unit.profession_id]
+	if drawing or (unit.profession_id != &"carrier" and role.job_tags.has(&"produce")):
 		var recipe := production.recipe_for(unit.assignment)
 		if recipe == null or not recipe.accepts(unit.profession_id):
 			unit.idle_reason = &"invalid_target"
@@ -741,6 +746,15 @@ func cancel(id: int, reason: StringName = &"cancelled") -> bool:
 	return true
 
 
+func _remember_finished(id: int) -> void:
+	if _finished_ids.size() < HISTORY_LIMIT:
+		_finished_ids.append(id)
+		return
+	_world.jobs.erase(_finished_ids[_history_cursor])
+	_finished_ids[_history_cursor] = id
+	_history_cursor = (_history_cursor + 1) % HISTORY_LIMIT
+
+
 func _release(job: State.JobState, reason: StringName, delay := false, terminal: StringName = &"") -> void:
 	var unit := _world.character(job.worker_id)
 	if unit != null:
@@ -798,6 +812,7 @@ func _release(job: State.JobState, reason: StringName, delay := false, terminal:
 	job.failure_reason = reason
 	if terminal != &"":
 		job.phase = terminal
+		_remember_finished(job.id)
 		if job.kind == &"delivery":
 			var trips: Dictionary = _deliveries[job.destination_id]
 			trips.erase(job.id)

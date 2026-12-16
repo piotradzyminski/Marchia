@@ -7,18 +7,40 @@ const Entry := Inventory.Entry
 
 static func _balanced(session: Session) -> bool:
 	var world := session.world
-	var weights := {&"ore": 1, &"charcoal": 1, &"iron": 1, &"wood": 1, &"plank": 1, &"shield": 2, &"spear": 2, &"long_spear": 3,
-		&"grain": 1, &"flour": 1, &"bread": 1, &"water": 1}
+	var weights: Dictionary[StringName, int] = {}
+	for item: Inventory.Item in Inventory.ITEMS:
+		if not item.is_valid() or weights.has(item.id):
+			return false
+		weights[item.id] = item.weight_units
+	if not weights.has_all(world.stock_ledger.keys()):
+		return false
+	var inbound := {}
+	var outbound := {}
+	for key in world.reservations:
+		for line in world.reservations[key].entries:
+			if line.job_id != key or not weights.has(line.item_id) or not world.inventory(line.inventory_id) or line.amount <= 0:
+				return false
+			var index := inbound if line.inbound else outbound
+			var amounts: Dictionary = index.get_or_add(line.inventory_id, {})
+			amounts[line.item_id] = amounts.get(line.item_id, 0) + line.amount
 	var totals := {}
 	for id in world.inventory_ids():
 		var store := world.inventory(id)
+		if store.reserved_in != inbound.get(id, {}) or store.reserved_out != outbound.get(id, {}):
+			return false
+		var owner := world.character(store.owner_id)
+		if owner != null and not weights.has_all(owner.equipment.values()):
+			return false
+		for counts: Dictionary in [store.stacks, store.reserved_in, store.reserved_out]:
+			for key in counts:
+				if not weights.has(key) or counts[key] < 0:
+					return false
 		var load_units := 0
 		var reserved := 0
 		for item: StringName in weights:
 			var count: int = store.stacks.get(item, 0)
 			if session.inventory.get_available(id, item) < 0:
 				return false
-			var owner := world.character(store.owner_id)
 			if owner != null:
 				count += owner.equipment.values().count(item)
 			totals[item] = totals.get(item, 0) + count
@@ -168,3 +190,24 @@ static func storage_validation(scene: Node) -> String:
 	if inv.add_stock(id, &"plank", 1, &"production") != &"stack_full" or not _balanced(session):
 		return "Inbound stack space reused."
 	return ""
+
+
+static func catalog_balance(scene: Node) -> String:
+	var s: Session = scene.get_node("GameSession")
+	var store := s.inventory.create_storage(1000)
+	for item: Inventory.Item in Inventory.ITEMS:
+		if s.inventory.add_stock(store, item.id, 1, &"import") != &"accepted":
+			return "Cannot stock %s." % item.id
+	if not _balanced(s):
+		return "Valid catalog stock rejected."
+	# Deliberately corrupt isolated test data to verify the checker.
+	s.world.stock_ledger[&"clay"][&"import"] += 1
+	if _balanced(s):
+		return "Missing ledger discrepancy."
+	s.world.stock_ledger[&"clay"][&"import"] -= 1
+	s.world.inventory(store).reserved_out[&"clay"] = 1
+	if _balanced(s):
+		return "Orphan reservation was ignored."
+	s.world.inventory(store).reserved_out.clear()
+	s.world.inventory(store).stacks[&"unknown"] = 1
+	return "Unknown stock was ignored." if _balanced(s) else ""

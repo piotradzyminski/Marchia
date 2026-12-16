@@ -251,3 +251,25 @@ static func delivery_shortcut(scene: Node) -> String:
 	if session.inventory.get_available(site.input_inventory_id, &"plank") != 4:
 		return "T did not dispatch the carrier."
 	return ""
+
+
+static func bounded_history(scene: Node) -> String:
+	var s := _setup(scene)
+	var trip := _loaded(s)
+	if trip == null:
+		return "Expected an active delivery."
+	var jobs := s.runner.jobs
+	var last := 0
+	for i in jobs.HISTORY_LIMIT * 2:
+		var id := jobs.post(&"depot_check", s.world.warehouse_id, 1)
+		if id <= last or not jobs.cancel(id):
+			return "Invalid job history sequence."
+		last = id
+	if s.world.jobs.size() != jobs.HISTORY_LIMIT + 1 or not s.world.jobs.has(last):
+		return "History did not keep the latest terminal records."
+	if not s.world.jobs.has(trip.id) or not s.world.reservations.has(trip.id):
+		return "History eviction removed live cargo."
+	Jobs._advance(s, 600)
+	if trip.phase != &"complete" or s.world.reservations.has(trip.id) or s.world.jobs.size() != jobs.HISTORY_LIMIT:
+		return "Delivery failed after history rotation."
+	return ""

@@ -8,7 +8,10 @@ const Buttons := preload("res://tests/squad_panel_tests.gd")
 
 
 static func definitions(_scene: Node) -> String:
-	if Skills.DEFINITIONS.size() != 12 or Skills.definition(&"unknown") != null:
+	var required := [&"construction", &"hauling", &"woodcutting", &"farming", &"milling", &"baking",
+		&"mining", &"blacksmithing", &"carpentry", &"charcoal_burning", &"smelting", &"armorsmithing",
+		&"brickmaking", &"pottery", &"stonecutting", &"bowmaking"]
+	if Skills.DEFINITIONS.size() != required.size() or not Skills.DEFINITIONS.has_all(required) or Skills.definition(&"unknown") != null:
 		return "Invalid skill registry."
 	for id: StringName in Skills.DEFINITIONS:
 		var definition := Skills.definition(id)
