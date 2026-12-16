@@ -4,6 +4,7 @@ const Selection := preload("res://scripts/presentation/selection.gd")
 const State := preload("res://scripts/core/world_state.gd")
 const Buildings := preload("res://scripts/buildings/building_system.gd")
 const Production := preload("res://scripts/production/production_system.gd")
+const Inventory := preload("res://scripts/inventory/inventory_system.gd")
 const ROLES := {&"builder": "Budowniczy", &"carrier": "Tragarz", &"woodcutter": "Drwal", &"craftsman": "Rzemieślnik",
 	&"farmer": "Rolnik", &"miller": "Młynarz", &"baker": "Piekarz", &"miner": "Górnik", &"blacksmith": "Kowal", &"brickmaker": "Ceglarz", &"potter": "Garncarz", &"stonemason": "Kamieniarz",
 	&"carpenter": "Stolarz", &"bowyer": "Łuczarz", &"armorer": "Płatnerz"}
@@ -61,6 +62,15 @@ var _target_box := VBoxContainer.new()
 var _target_label := Label.new()
 var _target_buttons := HBoxContainer.new()
 var _recipe_picker := OptionButton.new()
+var _policy_panel := VBoxContainer.new()
+var _policy_item := OptionButton.new()
+var _policy_mode := OptionButton.new()
+var _policy_target := SpinBox.new()
+var _policy_apply: Button
+var _policy_store := 0
+var _policy_cache_item: StringName
+const POLICY_LABELS := ["Przyjmuj", "Nie przyjmuj", "Pozyskaj", "Pozbądź się"]
+const POLICY_MODES := [&"accept", &"reject", &"acquire", &"dispose"]
 var _picker_site := 0
 var _shown_target := 0
 var _pack_tab := 0
@@ -126,6 +136,35 @@ func _ready() -> void:
 	_text(detail, _details)
 	detail.add_child(_controls)
 	_controls.hide()
+	detail.add_child(_policy_panel)
+	_policy_panel.hide()
+	var policy_title := Label.new()
+	policy_title.text = tr("Polityka magazynu · wybierz towar")
+	_policy_panel.add_child(policy_title)
+	var policy_top := HBoxContainer.new()
+	_policy_panel.add_child(policy_top)
+	_policy_item.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	_policy_item.item_selected.connect(_policy_item_changed)
+	policy_top.add_child(_policy_item)
+	for definition in Inventory.ITEMS:
+		_policy_item.add_item(_item(definition.id))
+		_policy_item.set_item_metadata(_policy_item.item_count - 1, definition.id)
+	_policy_mode.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	for title in POLICY_LABELS:
+		_policy_mode.add_item(tr(title))
+	_policy_mode.item_selected.connect(_policy_mode_changed)
+	policy_top.add_child(_policy_mode)
+	var policy_bottom := HBoxContainer.new()
+	_policy_panel.add_child(policy_bottom)
+	_policy_target.min_value = 0
+	_policy_target.max_value = 1000
+	_policy_target.step = 1
+	_policy_target.value = 10
+	_policy_target.custom_minimum_size.x = 82
+	policy_bottom.add_child(_policy_target)
+	_policy_apply = _button("ApplyStoragePolicy", tr("Zastosuj politykę"))
+	_policy_apply.pressed.connect(_apply_storage_policy)
+	policy_bottom.add_child(_policy_apply)
 	_pause_cycle = _button("PauseCycle", tr("Wstrzymaj"))
 	_pause_cycle.pressed.connect(_toggle_cycle)
 	_controls.add_child(_pause_cycle)
@@ -135,7 +174,7 @@ func _ready() -> void:
 	_controls.add_child(caption)
 	_controls.add_child(_priorities)
 	_priorities.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	_recipe_picker.tooltip_text = tr("Wybierz produkt warsztatu. Najpierw odbierz stare wejścia i produkty, jeśli blokują zmianę.")
+	_recipe_picker.tooltip_text = tr("Zmiana produktu uruchamia fizyczny zwrot starych surowców i towarów; obecny cykl zostanie ukończony.")
 	_recipe_picker.item_selected.connect(_select_recipe)
 	_controls.add_child(_recipe_picker)
 	for label in ["Niski", "Normalny", "Wysoki", "Pilny"]:
@@ -531,7 +570,7 @@ func _select_recipe(index: int) -> void:
 		return
 	var id := StringName(_recipe_picker.get_item_metadata(index))
 	if session.runner.submit_recipe(_site_id, id) != &"accepted":
-		_error = tr("Nie można zmienić receptury. Odbierz poprzednie zapasy z warsztatu.")
+		_error = tr("Nie można zlecić zmiany receptury.")
 		_picker_site = 0
 
 func _refresh_recipe_picker(site: State.BuildingState) -> void:
@@ -552,9 +591,55 @@ func _refresh_recipe_picker(site: State.BuildingState) -> void:
 			_recipe_picker.set_item_metadata(_recipe_picker.item_count - 1, recipe_id)
 	_recipe_picker.visible = _recipe_picker.item_count > 1
 	for i in _recipe_picker.item_count:
-		if _recipe_picker.get_item_metadata(i) == site.recipe_id:
+		if _recipe_picker.get_item_metadata(i) == (site.pending_recipe_id if site.pending_recipe_id != &"" else site.recipe_id):
 			_recipe_picker.select(i)
 			break
+
+func _selected_policy_item() -> StringName:
+	if _policy_item.selected < 0:
+		return &""
+	return StringName(_policy_item.get_item_metadata(_policy_item.selected))
+
+
+func _refresh_policy(store_id: int) -> void:
+	var item := _selected_policy_item()
+	if store_id <= 0 or item == &"":
+		return
+	if _policy_store == store_id and _policy_cache_item == item:
+		return
+	_policy_store = store_id
+	_policy_cache_item = item
+	var mode := session.inventory.policy(store_id, item)
+	var index := POLICY_MODES.find(mode)
+	_policy_mode.select(index if index >= 0 else 0)
+	var definition = Inventory.ITEMS.filter(func(definition): return definition.id == item)
+	if not definition.is_empty():
+		_policy_target.max_value = definition[0].stack_limit
+	var current := session.inventory.policy_target(store_id, item)
+	_policy_target.value = current if current > 0 else mini(10, int(_policy_target.max_value))
+	_policy_target.visible = mode in [&"acquire", &"dispose"]
+
+
+func _policy_item_changed(_index: int) -> void:
+	_policy_cache_item = &""
+	_refresh_policy(_policy_store)
+
+
+func _policy_mode_changed(index: int) -> void:
+	_policy_target.visible = POLICY_MODES[index] in [&"acquire", &"dispose"]
+
+
+func _apply_storage_policy() -> void:
+	var item := _selected_policy_item()
+	if item == &"" or _policy_store == 0:
+		return
+	var mode: StringName = POLICY_MODES[_policy_mode.selected]
+	var target := int(_policy_target.value) if mode in [&"acquire", &"dispose"] else 0
+	if session.runner.submit_storage_policy(_policy_store, item, mode, target) == &"accepted":
+		_policy_apply.text = tr("Zapis w kolejce")
+	else:
+		_policy_apply.text = tr("Błędna polityka")
+
 
 func _toggle_cycle() -> void:
 	session.runner.submit_production(_site_id, not _shown_pause, _shown_priority)
@@ -603,6 +688,11 @@ func _production(site: State.BuildingState) -> String:
 	var extra := "\n" + tr("Cykl: %d min · %s") % [recipe.duration_world_minutes, tr(ROLES[recipe.required_job])]
 	for role in recipe.alternate_jobs:
 		extra += " / " + tr(ROLES[role])
+	if recipe.minimum_skill_level > 0:
+		extra += "\n" + tr("Wymagana umiejętność: %s · poziom %d") % [
+			tr(String(recipe.required_skill)), recipe.minimum_skill_level]
+	if site.pending_recipe_id != &"":
+		extra += "\n" + tr("Zmiana receptury w kolejce — odbiór zapasów")
 	if site.resource_id and session.world.resource_nodes.has(site.resource_id):
 		var node := session.world.resource_nodes[site.resource_id]
 		var deposit := node.kind in [&"ore_deposit", &"clay_deposit", &"stone_deposit"]
@@ -625,7 +715,15 @@ func _production(site: State.BuildingState) -> String:
 				qualified = true
 		if not qualified:
 			return text + tr("Brak pracownika z właściwą profesją.") + extra
+		if recipe.minimum_skill_level > 0:
+			var skilled := false
+			for worker_id: int in session.world.assigned_workers.get(site.id, {}):
+				if session.production.qualified(recipe, session.world.character(worker_id)):
+					skilled = true
+			if not skilled:
+				return text + tr("Brak pracownika z wymaganą umiejętnością.") + extra
 		match session.production.readiness(site, recipe):
+			&"switching_recipe": text += tr("Trwa zmiana receptury i zwrot towarów.")
 			&"target_reached": text += tr("Osiągnięto docelowy zapas.")
 			&"output_full": text += tr("Brak miejsca na produkt.")
 			&"no_input":
@@ -743,6 +841,17 @@ func _building(site: State.BuildingState) -> void:
 	_target_box.visible = _controls.visible
 	if _controls.visible:
 		_show_settings(site)
+	var store_id := 0
+	if site == null:
+		store_id = _site_id
+	elif site.stage == &"operational" and site.def_id in [&"warehouse", &"granary"]:
+		store_id = site.input_inventory_id
+	_policy_panel.visible = session.inventory.is_policy_store(store_id) and _site_tab in [1, 3]
+	if _policy_panel.visible:
+		_refresh_policy(store_id)
+	else:
+		_policy_store = 0
+		_policy_cache_item = &""
 	match _site_tab:
 		0:
 			var occupants := PackedStringArray()
@@ -781,6 +890,9 @@ func _process(_delta: float) -> void:
 		_site_tabs.visible = target != 0
 		_staff.get_parent().hide()
 		_controls.hide()
+		_policy_panel.hide()
+		_policy_store = 0
+		_policy_cache_item = &""
 		_target_box.hide()
 		_jobs.hide()
 		_details.hide()

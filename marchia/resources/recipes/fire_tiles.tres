@@ -6,6 +6,8 @@
 script = ExtResource("1_def")
 id = &"fire_tiles"
 building_tags = Array[StringName]([&"brick_kiln"])
+required_skill = &"brickmaking"
+minimum_skill_level = 15
 required_job = &"brickmaker"
 duration_world_minutes = 20
 inputs = Dictionary[StringName, int]({&"clay": 2, &"charcoal": 1})

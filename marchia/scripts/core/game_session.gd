@@ -60,6 +60,8 @@ func new_game() -> void:
 	characters.character_died.connect(_on_character_died)
 	for i in initial_positions.size():
 		world.create_character(initial_positions[i], State.PLAYER_ID, female_spawn_indices.has(i))
+	production.seed_local_deposits(&"clay_deposit", starting_clay_batches, map_bounds.size)
+	production.seed_local_deposits(&"stone_deposit", starting_stone_batches, map_bounds.size)
 	if forest_cells.has_area():
 		var cells: Array[Vector2i] = []
 		for x in range(forest_cells.position.x, forest_cells.end.x):
@@ -118,13 +120,9 @@ func _open_workplace(id: int) -> void:
 		&"sawmill":
 			production.configure(id, &"saw_planks")
 		&"clay_pit":
-			if not world.clay_deposit_id:
-				world.clay_deposit_id = production.create_source(&"clay_deposit", starting_clay_batches)
-			production.configure(id, &"dig_clay", world.clay_deposit_id)
+			production.configure(id, &"dig_clay", production.source_at(&"clay_deposit", site.cell))
 		&"quarry":
-			if not world.stone_deposit_id:
-				world.stone_deposit_id = production.create_source(&"stone_deposit", starting_stone_batches)
-			production.configure(id, &"quarry_stone", world.stone_deposit_id)
+			production.configure(id, &"quarry_stone", production.source_at(&"stone_deposit", site.cell))
 		&"brick_kiln":
 			production.configure(id, &"fire_bricks")
 		&"pottery":

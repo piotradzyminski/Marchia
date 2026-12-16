@@ -35,6 +35,7 @@ const NavigationDebugTests = preload("res://tests/navigation_debug_tests.gd")
 const PartyTests = preload("res://tests/party_tests.gd")
 const E2Tests = preload("res://tests/e2_tests.gd")
 const ResourceChainTests = preload("res://tests/resource_chain_tests.gd")
+const MechanicTests = preload("res://tests/resource_mechanics_tests.gd")
 const TEST_SEED := 42
 
 
@@ -53,6 +54,7 @@ func _tests() -> Array[Callable]:
 	tests.append_array([PartyTests.membership, PartyTests.panel])
 	tests.append_array([E2Tests.age_and_categories, E2Tests.multi_placement])
 	tests.append_array([ResourceChainTests.producer_transport, ResourceChainTests.resource_catalog, ResourceChainTests.separation])
+	tests.append_array([MechanicTests.qualifications, MechanicTests.storage_policies, MechanicTests.local_deposits, MechanicTests.deferred_recipe, MechanicTests.logistics_policies])
 	tests.append_array([CharacterTests.identity, CharacterTests.health, CharacterTests.agility, CharacterTests.death_delivery, CharacterTests.hud])
 	tests.append_array([SkillTests.definitions, SkillTests.experience, SkillTests.persistence, SkillTests.filters, SkillTests.hud])
 	tests.append_array([HudFixTests.inventory_grid, HudFixTests.personal_drink, HudFixTests.last_water, HudFixTests.drink_from_well])

@@ -13,10 +13,16 @@ class ResourceNodeState:
 	var kind: StringName
 	var remaining: int
 	var reserved_by := 0
+	# Fixed map sector occupied by this finite natural deposit.
+	var min_cell := Vector2i(-1, -1)
+	var max_cell := Vector2i(-1, -1)
+	var center_cell := Vector2i(-1, -1)
 
 
 class BuildingState:
 	var recipe_id: StringName
+	var pending_recipe_id: StringName
+	var recipe_stock_targets: Dictionary[StringName, int] = {}
 	var resource_id := 0
 	var cycle_id := 0
 	var id: int
@@ -69,6 +75,9 @@ class InventoryState:
 	var owner_id: int
 	var capacity: int
 	var allowed_goods: Array[StringName] = []
+	# A policy is per commodity and per real storage inventory.
+	var good_policies: Dictionary[StringName, StringName] = {}
+	var good_targets: Dictionary[StringName, int] = {}
 	var item_limits: Dictionary[StringName, int] = {}
 	var allowed_categories: Array[StringName] = []
 	var used_capacity := 0
@@ -242,6 +251,9 @@ var forest_id := 0
 var deposit_id := 0
 var clay_deposit_id := 0
 var stone_deposit_id := 0
+# Lazy regional deposits keep old character/building ID allocation unchanged.
+var local_deposit_quotas: Dictionary[StringName, Dictionary] = {}
+var deposit_map_size := Vector2i.ZERO
 var recovery_points: Dictionary[int, Vector2] = {}
 var warehouse_access: Vector2i
 var reservations: Dictionary[int, ReservationBundle] = {}

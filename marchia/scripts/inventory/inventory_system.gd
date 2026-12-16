@@ -30,6 +30,7 @@ const ITEMS := [
 ]
 const SOURCES := [&"production", &"import", &"reward", &"extraction"]
 const SINKS := [&"recipe", &"consumption", &"export", &"destruction", &"construction"]
+const POLICY_MODES := [&"accept", &"reject", &"acquire", &"dispose"]
 
 class Entry:
 	var inventory_id: int
@@ -221,12 +222,67 @@ func ledger_balance(item_id: StringName) -> int:
 	return total
 
 
-func _space(store: State.InventoryState, item: Item, quantity: int, extra_load: int = 0) -> StringName:
+func is_policy_store(id: int) -> bool:
+	if id <= 0 or _world.inventory(id) == null:
+		return false
+	if id == _world.warehouse_id:
+		return true
+	var owner: int = _world.inventory(id).owner_id
+	var site: State.BuildingState = _world.buildings.get(owner)
+	return site != null and site.stage == &"operational" and site.input_inventory_id == id \
+		and site.def_id in [&"warehouse", &"granary"]
+
+
+func policy(id: int, item: StringName) -> StringName:
+	var store := _world.inventory(id)
+	return store.good_policies.get(item, &"accept") if is_policy_store(id) else &"accept"
+
+
+func policy_target(id: int, item: StringName) -> int:
+	var store := _world.inventory(id)
+	return int(store.good_targets.get(item, 0)) if is_policy_store(id) else 0
+
+
+func validate_policy(id: int, item: StringName, mode: StringName, target: int) -> StringName:
+	if not is_policy_store(id):
+		return &"invalid_target"
+	var definition: Item = _items.get(item)
+	if definition == null or mode not in POLICY_MODES or target < 0 or target > definition.stack_limit:
+		return &"invalid_command"
+	if mode == &"acquire" and target <= 0:
+		return &"invalid_command"
+	return &"accepted"
+
+
+func set_policy(id: int, item: StringName, mode: StringName, target: int) -> StringName:
+	var check := validate_policy(id, item, mode, target)
+	if check != &"accepted":
+		return check
+	var store := _world.inventory(id)
+	if mode == &"accept":
+		store.good_policies.erase(item)
+		store.good_targets.erase(item)
+	else:
+		store.good_policies[item] = mode
+		store.good_targets[item] = target if mode in [&"acquire", &"dispose"] else 0
+	return &"accepted"
+
+
+
+func _space(store: State.InventoryState, item: Item, quantity: int, extra_load: int = 0, return_cargo := false) -> StringName:
 	if not store.allowed_goods.is_empty() and not store.allowed_goods.has(item.id):
 		return &"category_denied"
 	if not store.allowed_categories.is_empty() and not store.allowed_categories.has(item.category):
 		return &"category_denied"
 	var occupied: int = store.stacks.get(item.id, 0) + store.reserved_in.get(item.id, 0)
+	# quantity == 0 means an already-reserved delivery is being committed.
+	# A later policy change must not destroy or strand goods already in transit.
+	if quantity > 0 and not return_cargo and is_policy_store(store.id):
+		var mode := policy(store.id, item.id)
+		if mode in [&"reject", &"dispose"]:
+			return &"category_denied"
+		if mode == &"acquire" and occupied + quantity > policy_target(store.id, item.id):
+			return &"stack_full"
 	if quantity > int(store.item_limits.get(item.id, item.stack_limit)) - occupied:
 		return &"stack_full"
 	var free := store.capacity - store.used_capacity - store.reserved_in_capacity - extra_load
@@ -300,7 +356,7 @@ func reserve_bundle(job_id: int, outbound: Array[Entry], inbound: Array[Entry]) 
 	return &"accepted"
 
 
-func _stage(bundle: State.ReservationBundle, job_id: int, lines: Array[Entry], inbound: bool) -> StringName:
+func _stage(bundle: State.ReservationBundle, job_id: int, lines: Array[Entry], inbound: bool, return_cargo := false) -> StringName:
 	var grouped: Dictionary[int, Dictionary] = {}
 	for line in lines:
 		if line == null or _world.inventory(line.inventory_id) == null:
@@ -321,7 +377,7 @@ func _stage(bundle: State.ReservationBundle, job_id: int, lines: Array[Entry], i
 			var amount: int = grouped[store_id][item_id]
 			var item := _items[item_id]
 			if inbound:
-				var result := _space(store, item, amount, extra_load)
+				var result := _space(store, item, amount, extra_load, return_cargo)
 				if result != &"accepted":
 					return result
 				extra_load += amount * item.weight_units
@@ -493,7 +549,10 @@ func space_for(id: int, item_id: StringName) -> int:
 	var free := store.capacity - store.used_capacity - store.reserved_in_capacity
 	var occupied: int = store.stacks.get(item_id, 0) + store.reserved_in.get(item_id, 0)
 	@warning_ignore("integer_division")
-	return mini(int(store.item_limits.get(item.id, item.stack_limit)) - occupied, free / item.weight_units)
+	var maximum := mini(int(store.item_limits.get(item.id, item.stack_limit)) - occupied, free / item.weight_units)
+	if is_policy_store(id) and policy(id, item_id) == &"acquire":
+		maximum = mini(maximum, policy_target(id, item_id) - occupied)
+	return maxi(0, maximum)
 
 
 # Keep the outgoing lock on the backpack, but release the abandoned destination.
@@ -513,7 +572,7 @@ func reserve_return(job_id: int, destination: int) -> StringName:
 	if cargo.inventory_id == destination:
 		return &"invalid_inventory"
 	var staged := State.ReservationBundle.new()
-	var result := _stage(staged, job_id, [Entry.new(destination, cargo.item_id, cargo.amount)], true)
+	var result := _stage(staged, job_id, [Entry.new(destination, cargo.item_id, cargo.amount)], true, true)
 	if result != &"accepted":
 		return result
 	var entry := staged.entries[0]

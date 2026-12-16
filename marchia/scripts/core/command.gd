@@ -8,6 +8,9 @@ var formation_anchor := Vector2.INF
 var formation_id: StringName
 var building_def_id: StringName
 var selected_recipe_id: StringName
+var policy_item_id: StringName
+var policy_mode: StringName
+var policy_target := 0
 var profession_id: StringName
 var assignment := 0
 var production_paused := false

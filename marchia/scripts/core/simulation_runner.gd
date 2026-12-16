@@ -105,6 +105,15 @@ func submit_recipe(id: int, recipe_id: StringName) -> StringName:
 	command.selected_recipe_id = recipe_id
 	return submit(command)
 
+func submit_storage_policy(id: int, item: StringName, mode: StringName, target: int = 0) -> StringName:
+	var command := Order.new(State.PLAYER_ID, &"set_storage_policy", [], Vector2.ZERO)
+	command.assignment = id
+	command.policy_item_id = item
+	command.policy_mode = mode
+	command.policy_target = target
+	return submit(command)
+
+
 func submit_stock_target(id: int, target: int) -> StringName:
 	var command := Order.new(State.PLAYER_ID, &"set_stock_target", [], Vector2.ZERO)
 	command.assignment = id
@@ -160,6 +169,9 @@ func submit(command: Order) -> StringName:
 	queued.production_paused = command.production_paused
 	queued.site_priority = command.site_priority
 	queued.stock_target = command.stock_target
+	queued.policy_item_id = command.policy_item_id
+	queued.policy_mode = command.policy_mode
+	queued.policy_target = command.policy_target
 	queued.request_check = command.request_check
 	_world.next_sequence += 1
 	_world.pending_commands.append(queued)
@@ -167,10 +179,15 @@ func submit(command: Order) -> StringName:
 
 
 func _validate(command: Order) -> StringName:
+	if command != null and command.type == &"set_storage_policy":
+		if jobs == null or command.issuer_id != State.PLAYER_ID or not command.entity_ids.is_empty():
+			return &"invalid_command"
+		return jobs._inventory.validate_policy(command.assignment, command.policy_item_id,
+			command.policy_mode, command.policy_target)
 	if command != null and command.type == &"set_recipe":
 		if jobs == null or jobs.production == null or command.issuer_id != State.PLAYER_ID or not command.entity_ids.is_empty():
 			return &"invalid_command"
-		return &"accepted" if jobs.production.can_select_recipe(command.assignment, command.selected_recipe_id) else &"invalid_target"
+		return &"accepted" if jobs.production.can_request_recipe(command.assignment, command.selected_recipe_id) else &"invalid_target"
 	if command != null and command.type in [&"set_production", &"set_stock_target"]:
 		if jobs == null or jobs.production == null or command.issuer_id != State.PLAYER_ID or not command.entity_ids.is_empty() \
 				or command.site_priority < -1 or command.site_priority > 2 or command.stock_target < 0:
@@ -279,12 +296,20 @@ func step() -> void:
 		var result := _validate(command)
 		if command.type == &"set_recipe":
 			if result == &"accepted":
-				result = &"accepted" if jobs.production.configure(command.assignment, command.selected_recipe_id) else &"invalid_target"
+				result = &"accepted" if jobs.production.request_recipe(command.assignment, command.selected_recipe_id) else &"invalid_target"
+			results.append(result)
+			continue
+		if command.type == &"set_storage_policy":
+			if result == &"accepted":
+				result = jobs._inventory.set_policy(command.assignment, command.policy_item_id,
+					command.policy_mode, command.policy_target)
 			results.append(result)
 			continue
 		if command.type == &"set_stock_target":
 			if result == &"accepted":
-				_world.buildings[command.assignment].stock_target = command.stock_target
+				var site: State.BuildingState = _world.buildings[command.assignment]
+				site.stock_target = command.stock_target
+				site.recipe_stock_targets[site.recipe_id] = command.stock_target
 			results.append(result)
 			continue
 		if command.type == &"set_production":

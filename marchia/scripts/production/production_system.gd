@@ -64,6 +64,9 @@ func configure(id: int, recipe_id: StringName, source_id := 0) -> bool:
 	if recipe.source_kind != &"":
 		if node == null or node.kind != recipe.source_kind:
 			return false
+		if node.min_cell.x >= 0 and not Rect2i(node.min_cell,
+				node.max_cell - node.min_cell).has_point(site.cell):
+			return false
 	elif source_id:
 		return false
 	var store := _world.inventory(site.input_inventory_id)
@@ -98,7 +101,9 @@ func configure(id: int, recipe_id: StringName, source_id := 0) -> bool:
 		if site.cycle_id:
 			return false
 	if site.recipe_id != recipe_id:
-		site.stock_target = 0
+		if site.recipe_id != &"":
+			site.recipe_stock_targets[site.recipe_id] = site.stock_target
+		site.stock_target = site.recipe_stock_targets.get(recipe_id, 0)
 	site.recipe_id = recipe_id
 	site.resource_id = source_id
 	store.capacity = maxi(1, load_in * BUFFER_CYCLES)
@@ -109,8 +114,100 @@ func configure(id: int, recipe_id: StringName, source_id := 0) -> bool:
 	store.item_limits = site.input_targets.duplicate()
 	store.allowed_goods.assign(recipe.inputs.keys())
 	output.allowed_goods.assign(recipe.outputs.keys())
+	# A previously used workshop may change output categories (material/equipment).
+	var output_categories: Array[StringName] = []
+	for item in recipe.outputs:
+		var category := &"material" if _inventory.is_material(item) else &"equipment"
+		if not output_categories.has(category):
+			output_categories.append(category)
+	output.allowed_categories = output_categories
+	output.item_limits.clear()
 	return true
 
+
+
+func qualified(recipe: Recipe, unit: State.CharacterState) -> bool:
+	return unit != null and unit.alive and recipe != null and recipe.accepts(unit.profession_id) \
+		and (recipe.minimum_skill_level <= 0 or unit.skill_level(recipe.required_skill) >= recipe.minimum_skill_level)
+
+
+func can_request_recipe(id: int, recipe_id: StringName) -> bool:
+	var site: State.BuildingState = _world.buildings.get(id)
+	var recipe: Recipe = RECIPES.get(recipe_id)
+	return site != null and site.stage == &"operational" and site.owner_id == State.PLAYER_ID \
+		and recipe != null and recipe.is_valid() and recipe.building_tags.has(site.def_id) \
+		and recipe.source_kind == &""
+
+
+func request_recipe(id: int, recipe_id: StringName) -> bool:
+	if not can_request_recipe(id, recipe_id):
+		return false
+	var site: State.BuildingState = _world.buildings[id]
+	if site.recipe_id == recipe_id:
+		site.pending_recipe_id = &""
+		return true
+	site.pending_recipe_id = recipe_id
+	process_pending()
+	return true
+
+
+func process_pending() -> void:
+	for site: State.BuildingState in _world.buildings.values():
+		if site.pending_recipe_id == &"" or site.cycle_id or site.stage != &"operational":
+			continue
+		var input := _world.inventory(site.input_inventory_id)
+		var output := _world.inventory(site.output_inventory_id)
+		if input == null or output == null or not input.stacks.is_empty() or not output.stacks.is_empty() \
+				or not input.reserved_in.is_empty() or not input.reserved_out.is_empty() \
+				or not output.reserved_in.is_empty() or not output.reserved_out.is_empty():
+			continue
+		if configure(site.id, site.pending_recipe_id):
+			site.pending_recipe_id = &""
+
+
+func seed_local_deposits(kind: StringName, total: int, map_size: Vector2i) -> void:
+	# Register fixed quotas without allocating world IDs in an unrelated game.
+	# Each of four regions creates its source only on the first actual extraction.
+	if kind not in [&"clay_deposit", &"stone_deposit"] or total <= 0 or map_size.x < 2 or map_size.y < 2:
+		return
+	if _world.local_deposit_quotas.has(kind):
+		return
+	_world.deposit_map_size = map_size
+	var quotas: Dictionary = {}
+	for y in 2:
+		for x in 2:
+			var part: int = y * 2 + x
+			quotas[Vector2i(x, y)] = int(total / 4) + int(part < total % 4)
+	_world.local_deposit_quotas[kind] = quotas
+
+
+func source_at(kind: StringName, cell: Vector2i) -> int:
+	var size := _world.deposit_map_size
+	if size.x < 2 or size.y < 2 or cell.x < 0 or cell.y < 0 or cell.x >= size.x or cell.y >= size.y:
+		return 0
+	var region := Vector2i(int(cell.x * 2 / size.x), int(cell.y * 2 / size.y))
+	var quotas: Dictionary = _world.local_deposit_quotas.get(kind, {})
+	if not quotas.has(region) or quotas[region] <= 0:
+		# Quota was consumed to create one persistent source, possibly now depleted.
+		for source: State.ResourceNodeState in _world.resource_nodes.values():
+			if source.kind == kind and source.min_cell.x >= 0 and Rect2i(source.min_cell,
+					source.max_cell - source.min_cell).has_point(cell):
+				return source.id
+		return 0
+	var source_id := create_source(kind, quotas[region])
+	if source_id <= 0:
+		return 0
+	quotas[region] = 0
+	var source: State.ResourceNodeState = _world.resource_nodes[source_id]
+	source.min_cell = Vector2i(int(size.x * region.x / 2), int(size.y * region.y / 2))
+	source.max_cell = Vector2i(int(size.x * (region.x + 1) / 2), int(size.y * (region.y + 1) / 2))
+	source.center_cell = Vector2i(int((source.min_cell.x + source.max_cell.x) / 2),
+		int((source.min_cell.y + source.max_cell.y) / 2))
+	if kind == &"clay_deposit" and _world.clay_deposit_id == 0:
+		_world.clay_deposit_id = source_id
+	if kind == &"stone_deposit" and _world.stone_deposit_id == 0:
+		_world.stone_deposit_id = source_id
+	return source_id
 
 
 func can_select_recipe(id: int, recipe_id: StringName) -> bool:
@@ -163,6 +260,8 @@ func projected_stock(item: StringName) -> int:
 
 
 func readiness(site: State.BuildingState, recipe: Recipe) -> StringName:
+	if site.pending_recipe_id != &"" and site.cycle_id == 0:
+		return &"switching_recipe"
 	if site.production_paused:
 		return &"production_paused"
 	if site.cycle_id:
@@ -195,7 +294,7 @@ func readiness(site: State.BuildingState, recipe: Recipe) -> StringName:
 func claim(job: State.JobState, unit: State.CharacterState) -> bool:
 	var recipe := recipe_for(job.destination_id)
 	if recipe == null or job.kind != &"produce" or job.phase != &"pending" or not unit.alive \
-			or unit.owner_id != State.PLAYER_ID or unit.assignment != job.destination_id or not recipe.accepts(unit.profession_id):
+			or unit.owner_id != State.PLAYER_ID or unit.assignment != job.destination_id or not qualified(recipe, unit):
 		return false
 	var site := _world.buildings[job.destination_id]
 	if readiness(site, recipe) != &"accepted":
@@ -222,7 +321,7 @@ func claim(job: State.JobState, unit: State.CharacterState) -> bool:
 func valid(job: State.JobState, unit: State.CharacterState) -> bool:
 	var recipe := recipe_for(job.destination_id)
 	if recipe == null or not unit.alive or unit.active_job_id != job.id or job.worker_id != unit.id \
-			or recipe.id != job.recipe_id or not recipe.accepts(unit.profession_id) \
+			or recipe.id != job.recipe_id or not qualified(recipe, unit) \
 			or unit.assignment != job.destination_id or not _world.reservations.has(job.id):
 		return false
 	var site := _world.buildings[job.destination_id]

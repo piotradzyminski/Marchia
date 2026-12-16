@@ -11,7 +11,7 @@ const Production := preload("res://scripts/production/production_system.gd")
 const Buildings := preload("res://scripts/buildings/building_system.gd")
 const Needs := preload("res://scripts/jobs/needs_system.gd")
 const Progression := preload("res://scripts/characters/progression_system.gd")
-const Logistics := preload("res://scripts/jobs/logistics_system.gd")
+const Logistics := preload("res://scripts/jobs/logistics_v2.gd")
 
 const PROFESSIONS := {
 	&"craftsman": preload("res://resources/professions/craftsman.tres"),
@@ -313,6 +313,12 @@ func _sync_site_jobs(unit: State.CharacterState) -> void:
 		if recipe == null or not recipe.accepts(unit.profession_id):
 			unit.idle_reason = &"invalid_target"
 			return
+		if not production.qualified(recipe, unit):
+			unit.idle_reason = &"insufficient_skill"
+			# An underqualified worker may still remove obsolete materials from
+			# the workshop while its next (higher-tier) recipe is pending.
+			if site.pending_recipe_id == &"" or not logistics.needs_collection(site):
+				return
 		if unit.profession_id == &"farmer" and logistics.can_serve(unit, site.id) and not _world.inventory(site.output_inventory_id).stacks.is_empty():
 			if unit.inventory_id == 0:
 				_inventory.initialize_backpack(unit.id, State.RESIDENT.backpack_capacity, {})
@@ -370,6 +376,8 @@ func _builder_site(unit: State.CharacterState, crews: Dictionary[int, int]) -> i
 func plan() -> void:
 	if _world.tick % PLAN_INTERVAL != 0:
 		return
+	if production != null:
+		production.process_pending()
 	for job in _delayed.values():
 		if _station(job.kind, job.destination_id) != job.station:
 			cancel(job.id, &"invalid_target")
